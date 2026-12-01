@@ -35,6 +35,8 @@ class ProxyService : Service() {
     private val commandDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val commandScope = CoroutineScope(SupervisorJob() + commandDispatcher)
     private val pendingCommands = AtomicInteger()
+    // Updated only on Android's main-thread service command callback.
+    private var restartRequested = false
     private var allowTileConfirmation = false
     private val speedSampler = SpeedSampler()
     private val notificationUpdateGate = ProxyNotificationUpdateGate()
@@ -87,10 +89,11 @@ class ProxyService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val command = ProxyServiceCommand.resolve(intent != null, intent?.action)
         if (command == null) {
-            if (_isRunning.value || pendingCommands.get() > 0) return START_STICKY
-            stopSelfResult(startId)
-            return START_NOT_STICKY
+            // Invalid commands cannot change the restart policy of an existing service.
+            if (!_isRunning.value && pendingCommands.get() == 0) stopSelfResult(startId)
+            return if (restartRequested) START_STICKY else START_NOT_STICKY
         }
+        restartRequested = command.restartRequested(restartRequested)
         // startForegroundService must be acknowledged before an earlier native command completes.
         if (command != ProxyServiceCommand.STOP && !_isRunning.value) {
             ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.STARTING) }
@@ -182,7 +185,7 @@ class ProxyService : Service() {
                 }
             }
         }
-        return if (command.restartAfterProcessDeath) START_STICKY else START_NOT_STICKY
+        return if (restartRequested) START_STICKY else START_NOT_STICKY
     }
 
     private fun restoreProxy() {

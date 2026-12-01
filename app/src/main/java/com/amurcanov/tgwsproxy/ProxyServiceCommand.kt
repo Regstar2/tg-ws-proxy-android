@@ -1,11 +1,17 @@
 package com.amurcanov.tgwsproxy
 
-internal enum class ProxyServiceCommand(val restartAfterProcessDeath: Boolean) {
-    START(true),
-    STOP(false),
-    RECONNECT(true),
-    RECONFIGURE(true),
-    RESTORE(true);
+internal enum class ProxyServiceCommand {
+    START,
+    STOP,
+    RECONNECT,
+    RECONFIGURE,
+    RESTORE;
+
+    fun restartRequested(previous: Boolean): Boolean = when (this) {
+        START, RECONNECT, RESTORE -> true
+        STOP -> false
+        RECONFIGURE -> previous
+    }
 
     companion object {
         fun resolve(hasIntent: Boolean, action: String?): ProxyServiceCommand? {
