@@ -370,6 +370,8 @@
     <string name="section_service">Служба</string>
     <string name="autostart_on_boot_title">Автозапуск при включении устройства</string>
     <string name="autostart_on_boot_hint">Прокси будет автоматически запускаться после загрузки Android с последней сохранённой конфигурацией.</string>
+    <string name="xiaomi_background_autostart_hint">Чтобы прокси восстанавливался после завершения процесса, разрешите для TgWsProxy автозапуск в фоновом режиме в настройках Xiaomi.</string>
+    <string name="xiaomi_background_autostart_settings">Открыть настройки Xiaomi</string>
     <string name="section_notifications">Уведомления</string>
     <string name="section_notifications_hint">Android требует видимое уведомление для foreground service. TgWsProxy может сделать его компактным или минимальным, но не может полностью убрать его во время работы прокси.</string>
     <string name="notification_display_mode_label">Уведомление сервиса</string>
