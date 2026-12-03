@@ -370,6 +370,8 @@
     <string name="section_service">Service</string>
     <string name="autostart_on_boot_title">Start automatically when device turns on</string>
     <string name="autostart_on_boot_hint">The proxy will start automatically after Android finishes booting using the last saved configuration.</string>
+    <string name="xiaomi_background_autostart_hint">To restore the proxy after its process stops, allow Background autostart for TgWsProxy in Xiaomi settings.</string>
+    <string name="xiaomi_background_autostart_settings">Open Xiaomi settings</string>
     <string name="section_notifications">Notifications</string>
     <string name="section_notifications_hint">Android requires a visible notification for foreground services. TgWsProxy can make it compact or minimal, but cannot fully remove it while the proxy is running.</string>
     <string name="notification_display_mode_label">Service notification</string>

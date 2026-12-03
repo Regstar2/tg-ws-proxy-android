@@ -100,6 +100,12 @@ class ProxyService : Service() {
             try {
                 startForegroundWithNotification()
             } catch (error: RuntimeException) {
+                AppLogger.e(
+                    context = this,
+                    category = AppLogCategory.APP,
+                    message = "PROXY_FOREGROUND_START_FAILED",
+                    details = mapOf("command" to command.name, "error" to error.javaClass.simpleName),
+                )
                 ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
                 ProxyTileCommandGate.release()
                 ProxyQuickSettingsTileService.requestRefresh(this)
