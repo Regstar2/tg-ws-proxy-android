@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 class ProxyService : Service() {
 
@@ -35,6 +36,8 @@ class ProxyService : Service() {
     private val commandDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val commandScope = CoroutineScope(SupervisorJob() + commandDispatcher)
     private val pendingCommands = AtomicInteger()
+    private val networkRecoveryGeneration = AtomicLong()
+    private lateinit var networkChangeMonitor: NetworkChangeMonitor
     // Updated only on Android's main-thread service command callback.
     private var restartRequested = false
     private var allowTileConfirmation = false
@@ -84,6 +87,8 @@ class ProxyService : Service() {
         super.onCreate()
         createNotificationChannels()
         PersistentLogStore.initIfNeeded(this)
+        networkChangeMonitor = NetworkChangeMonitor(this, ::enqueueNetworkRecovery)
+        networkChangeMonitor.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -94,6 +99,10 @@ class ProxyService : Service() {
             return if (restartRequested) START_STICKY else START_NOT_STICKY
         }
         restartRequested = command.restartRequested(restartRequested)
+        if (command == ProxyServiceCommand.STOP) {
+            networkChangeMonitor.discardPendingRecovery()
+            networkRecoveryGeneration.incrementAndGet()
+        }
         // startForegroundService must be acknowledged before an earlier native command completes.
         if (command != ProxyServiceCommand.STOP && !_isRunning.value) {
             ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.STARTING) }
@@ -192,6 +201,31 @@ class ProxyService : Service() {
             }
         }
         return if (restartRequested) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun enqueueNetworkRecovery() {
+        if (!restartRequested) return
+        val generation = networkRecoveryGeneration.get()
+        commandScope.launch {
+            if (generation != networkRecoveryGeneration.get() || !_isRunning.value) return@launch
+            val preferences = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            runCatching {
+                val config = ProxyRuntimeConfigFactory.fromPreferences(preferences).build(this@ProxyService)
+                if (config == null || config.ips.isBlank()) return@runCatching
+                if (generation != networkRecoveryGeneration.get()) return@runCatching
+                // Clear connection timeouts only. Provider restrictions and rate limits survive.
+                NativeProxy.resetNetworkTimeouts()
+                logAction("network_recovered")
+                reconfigureProxy(lastPort, config.ips, lastPoolSize, currentFrontend.type)
+            }.onFailure { error ->
+                AppLogger.w(
+                    context = this@ProxyService,
+                    category = AppLogCategory.APP,
+                    message = "PROXY_NETWORK_RECOVERY_FAILED",
+                    details = mapOf("error" to error.javaClass.simpleName),
+                )
+            }
+        }
     }
 
     private fun restoreProxy() {
@@ -988,6 +1022,8 @@ class ProxyService : Service() {
     }
 
     override fun onDestroy() {
+        networkChangeMonitor.stop()
+        networkRecoveryGeneration.incrementAndGet()
         metricsJob?.cancel()
         if (_isRunning.value) {
             runCatching { stopNativeOnly() }

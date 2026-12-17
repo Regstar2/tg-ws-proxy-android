@@ -39,6 +39,10 @@ object NetworkProfileProvider {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val active = cm?.activeNetwork
         val caps = active?.let { cm.getNetworkCapabilities(it) }
+        return fromCapabilities(context, caps)
+    }
+
+    internal fun fromCapabilities(context: Context, caps: NetworkCapabilities?): NetworkProfile {
         return when {
             caps == null -> unknownProfile()
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> wifiProfile(context)

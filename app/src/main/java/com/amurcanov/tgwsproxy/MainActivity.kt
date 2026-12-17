@@ -123,7 +123,6 @@ private enum class ProxyScreenPage {
     Diagnostics,
 }
 
-private const val MIN_RECONFIGURE_INTERVAL_MS = 3000L
 
 private enum class ThemeMode {
     System,
@@ -541,9 +540,6 @@ private fun ProxyScreen(
     }
     var routeProbeReport by remember { mutableStateOf<EffectiveRouteProbeReport?>(null) }
     var isRouteProbeRunning by remember { mutableStateOf(false) }
-    var lastRuntimeConfigKey by remember { mutableStateOf("") }
-    var lastReconfigureAtMs by remember { mutableStateOf(0L) }
-    var pendingReconfigureJob by remember { mutableStateOf<Job?>(null) }
     val syncCfDomainsToRuntimeHolder = remember { mutableStateOf<() -> Unit>({}) }
 
     fun refreshRoutePolicySnapshot() {
@@ -1265,7 +1261,6 @@ private fun ProxyScreen(
         Log.i("TgWsProxy", effectiveRoutePolicyLog("effective route policy start", config))
         val startSnapshot = RoutePolicyDiagnostics.buildSnapshot(context, prefs, routePolicyRepository)
         routePolicySnapshot = startSnapshot
-        lastRuntimeConfigKey = runtimeConfigKey(config)
         Log.i("TgWsProxy", RoutePolicyDiagnostics.formatLogLine(startSnapshot))
         
         val startIntent = Intent(context, ProxyService::class.java).apply {
@@ -1455,23 +1450,6 @@ private fun ProxyScreen(
             )
             return
         }
-        val configKey = runtimeConfigKey(config)
-        if (configKey == lastRuntimeConfigKey &&
-            ReconfigureStatusStore.load(prefs).type != ReconfigureStatusType.FAILED
-        ) {
-            saveReconfigureStatus(
-                ReconfigureStatus(
-                    type = ReconfigureStatusType.SKIPPED,
-                    networkType = config.profile.type,
-                    message = "same_runtime_config",
-                    updatedAtMs = System.currentTimeMillis(),
-                ),
-            )
-            Log.i("TgWsProxy", "network reconfigure skipped: same runtime config networkType=${config.profile.type.prefValue}")
-            refreshRoutePolicySnapshot()
-            return
-        }
-        lastReconfigureAtMs = System.currentTimeMillis()
         Log.i("TgWsProxy", effectiveRoutePolicyLog("effective route policy reconfigure", config))
         val snapshot = RoutePolicyDiagnostics.buildSnapshot(context, prefs, routePolicyRepository)
         routePolicySnapshot = snapshot
@@ -1484,7 +1462,6 @@ private fun ProxyScreen(
                 updatedAtMs = System.currentTimeMillis(),
             ),
         )
-        lastRuntimeConfigKey = configKey
         val intent = Intent(context, ProxyService::class.java).apply {
             action = ProxyService.ACTION_RECONFIGURE
             putExtra(ProxyService.EXTRA_PORT, config.port)
@@ -1500,30 +1477,6 @@ private fun ProxyScreen(
         }
     }
 
-    val latestReconfigureAction by rememberUpdatedState<(NetworkProfile) -> Unit> { profile ->
-        val now = System.currentTimeMillis()
-        val remainingDelay = MIN_RECONFIGURE_INTERVAL_MS - (now - lastReconfigureAtMs)
-        pendingReconfigureJob?.cancel()
-        if (remainingDelay > 0) {
-            Log.i("TgWsProxy", "network reconfigure delayed: debounce guard networkType=${profile.type.prefValue}")
-            saveReconfigureStatus(
-                ReconfigureStatus(
-                    type = ReconfigureStatusType.SKIPPED,
-                    networkType = profile.type,
-                    message = "throttled",
-                    updatedAtMs = now,
-                ),
-            )
-            pendingReconfigureJob = coroutineScope.launch {
-                delay(remainingDelay)
-                runNetworkReconfigure(profile)
-            }
-        } else {
-            pendingReconfigureJob = null
-            runNetworkReconfigure(profile)
-        }
-    }
-
     // Service publishes the result immediately; no 300 ms polling or timeout.
     val liveReconfigureStatus by ReconfigureStatusStore.liveStatus.collectAsStateWithLifecycle()
     LaunchedEffect(liveReconfigureStatus) {
@@ -1536,26 +1489,6 @@ private fun ProxyScreen(
                 context.getString(R.string.routes_live_apply_failed),
                 Toast.LENGTH_LONG,
             ).show()
-        }
-    }
-
-    DisposableEffect(isRunning) {
-        if (!isRunning) {
-            pendingReconfigureJob?.cancel()
-            pendingReconfigureJob = null
-            onDispose { }
-        } else {
-            val monitor = NetworkChangeMonitor(
-                context = context.applicationContext,
-                coroutineScope = coroutineScope,
-                onNetworkChanged = { latestReconfigureAction(it) },
-            )
-            monitor.start()
-            onDispose {
-                monitor.stop()
-                pendingReconfigureJob?.cancel()
-                pendingReconfigureJob = null
-            }
         }
     }
 
@@ -2074,8 +2007,6 @@ private fun ProxyScreen(
                                 refreshRoutePolicySnapshot()
                                 if (isRunning && currentNetworkProfile.type == NetworkProfileType.WIFI) {
                                     // User-initiated changes apply now; debounce only real network transitions.
-                                    pendingReconfigureJob?.cancel()
-                                    pendingReconfigureJob = null
                                     runNetworkReconfigure(currentNetworkProfile)
                                 }
                             },
@@ -2090,8 +2021,6 @@ private fun ProxyScreen(
                                 refreshRoutePolicySnapshot()
                                 if (isRunning && currentNetworkProfile.type == NetworkProfileType.MOBILE) {
                                     // User-initiated changes apply now; debounce only real network transitions.
-                                    pendingReconfigureJob?.cancel()
-                                    pendingReconfigureJob = null
                                     runNetworkReconfigure(currentNetworkProfile)
                                 }
                             },
@@ -2103,8 +2032,6 @@ private fun ProxyScreen(
                                 refreshRoutePolicySnapshot()
                                 if (isRunning && currentNetworkProfile.type == NetworkProfileType.WIFI) {
                                     // User-initiated changes apply now; debounce only real network transitions.
-                                    pendingReconfigureJob?.cancel()
-                                    pendingReconfigureJob = null
                                     runNetworkReconfigure(currentNetworkProfile)
                                 }
                                 Toast.makeText(
@@ -2121,8 +2048,6 @@ private fun ProxyScreen(
                                 refreshRoutePolicySnapshot()
                                 if (isRunning && currentNetworkProfile.type == NetworkProfileType.MOBILE) {
                                     // User-initiated changes apply now; debounce only real network transitions.
-                                    pendingReconfigureJob?.cancel()
-                                    pendingReconfigureJob = null
                                     runNetworkReconfigure(currentNetworkProfile)
                                 }
                                 Toast.makeText(
@@ -3253,10 +3178,6 @@ private fun effectiveRoutePolicyLog(prefix: String, config: ProxyRuntimeStartCon
         "routes=${policy.enabledRoutes.joinToString("|") { it.prefValue }} " +
         "preferred=${policy.preferredRoute?.prefValue.orEmpty()} " +
         "fallback=${policy.allowFallback}"
-}
-
-private fun runtimeConfigKey(config: ProxyRuntimeStartConfig): String {
-    return "${config.port}|${config.poolSize}|${config.ips}"
 }
 
 private fun appVersionName(context: Context): String {
