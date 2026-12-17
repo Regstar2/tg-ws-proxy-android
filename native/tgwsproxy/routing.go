@@ -889,6 +889,7 @@ func runRouteChain(ctx context.Context, client net.Conn, session *initSession, l
 	mTag := mediaTag(isMedia)
 	target := fallbackTarget(dc, dst)
 	cfFailed := false
+	cfPoolExhausted := false
 	var lastFailRoute routeKind
 	var lastFailReason string
 
@@ -943,7 +944,11 @@ func runRouteChain(ctx context.Context, client net.Conn, session *initSession, l
 			}
 			lastFailRoute = routeCFProxyWS
 			lastFailReason = cfReason
+			cfPoolExhausted = cfPoolCanRecheck(cfReason)
 			if settings.Mode == modeCFOnly {
+				if cfPoolExhausted {
+					scheduleCFTimeoutRecheck(ctx, settings, dc)
+				}
 				if cfReason == "cfproxy_unavailable" || cfReason == "cfproxy_all_domains_failed" {
 					logWarn.Printf("[%s] DC%d%s CF proxy is unavailable in cf-only mode", label, dc, mTag)
 				} else {
@@ -978,8 +983,24 @@ func runRouteChain(ctx context.Context, client net.Conn, session *initSession, l
 	if settings.Mode == modeWorkerOnly {
 		logWarn.Printf("[%s] DC%d%s no Worker route available in worker-only mode", label, dc, mTag)
 	}
+	if cfPoolExhausted {
+		scheduleCFTimeoutRecheck(ctx, settings, dc)
+	}
 	logWarn.Printf("[%s] DC%d%s no fallback available", label, dc, mTag)
 	return false
+}
+
+func cfPoolCanRecheck(reason string) bool {
+	return reason == "cfproxy_unavailable" || reason == "cfproxy_all_domains_failed"
+}
+
+func scheduleCFTimeoutRecheck(ctx context.Context, settings runtimeSettings, dc int) {
+	if ctx.Err() != nil || getRuntimeSettings().PolicyGen != settings.PolicyGen {
+		return
+	}
+	if cfPool.ScheduleExhaustedTimeoutRetry(effectiveWSHostDC(dc)) && logInfo != nil {
+		logInfo.Printf("CF exhausted timeout recheck scheduled dc=%d", dc)
+	}
 }
 
 func classifyCFFailure(err error) tgwsroute.CFFailureKind {
