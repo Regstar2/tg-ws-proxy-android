@@ -39,6 +39,11 @@ for abi in armeabi-v7a arm64-v8a; do
     # so Linux-host shebangs such as /usr/bin/env are not required.
     export CC="$BASH_BIN $compiler"
     if [[ "$abi" == armeabi-v7a ]]; then export GOARM=7; else unset GOARM || true; fi
+    if [[ "$elf_class" == ELF64 ]]; then
+      # This subshell cannot change the caller's flags or affect the other ABI.
+      effective_ld_flags="$("$GO_BIN" env CGO_LDFLAGS)" || die "Could not get Go linker flags for $abi."
+      export CGO_LDFLAGS="${effective_ld_flags}${effective_ld_flags:+ }-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384"
+    fi
     "$GO_BIN" build -buildmode=c-shared -trimpath -o "$out" .
   )
   [[ -s "$out" ]] || die "Missing output: $out"

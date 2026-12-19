@@ -41,6 +41,8 @@ native libraries instead of mapping them directly from the APK. This is the
 for AGP below 8.5.1. Extraction can use more installed storage. It does not
 remove the independent ELF page-alignment requirement.
 
+The 64-bit Go builds append the [Android-recommended linker options](https://developer.android.com/guide/practices/page-sizes) for NDK r27 and older without changing 32-bit flags. The app uses JNA 5.17.0 for the prebuilt `libjnidispatch.so`: the Android 16 KiB fix is tracked in [JNA #1647](https://github.com/java-native-access/jna/issues/1647), and both 64-bit AAR libraries still have to pass the final ELF audit.
+
 `python scripts/audit-apk-abis.py APK VARIANT --check-zipalign` checks the
 native ABI payload and requires every `PT_LOAD` in both 64-bit libraries to
 support 16 KiB alignment. It also runs SDK `zipalign -c -P 16 -v 4` on the same

@@ -16,19 +16,19 @@ foreach ($abi in @('armeabi-v7a','arm64-v8a')) {
         $outputs += $output
     }
 }
-$names = @('ANDROID_NDK_ROOT','GOOS','GOARCH','GOARM','CGO_ENABLED','CC')
+$names = @('ANDROID_NDK_ROOT','GOOS','GOARCH','GOARM','CGO_ENABLED','CC','CGO_LDFLAGS')
 $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 try {
     $env:ANDROID_NDK_ROOT = Join-Path $fixture 'missing-ndk'
-    $env:GOOS='sentinel-os'; $env:GOARCH='sentinel-arch'; $env:GOARM='6'; $env:CGO_ENABLED='0'; $env:CC='sentinel-cc'
+    $env:GOOS='sentinel-os'; $env:GOARCH='sentinel-arch'; $env:GOARM='6'; $env:CGO_ENABLED='0'; $env:CC='sentinel-cc'; $env:CGO_LDFLAGS='sentinel-ldflags'
     $failed = $false
     try { & $copy } catch { $failed = $true }
     if (-not $failed) { throw 'Invalid NDK unexpectedly succeeded' }
     foreach ($output in $outputs) {
         if (Test-Path -LiteralPath $output) { throw "Failed build left stale native output: $output" }
     }
-    if ($env:GOOS -ne 'sentinel-os' -or $env:GOARCH -ne 'sentinel-arch' -or $env:GOARM -ne '6' -or $env:CGO_ENABLED -ne '0' -or $env:CC -ne 'sentinel-cc') {
+    if ($env:GOOS -ne 'sentinel-os' -or $env:GOARCH -ne 'sentinel-arch' -or $env:GOARM -ne '6' -or $env:CGO_ENABLED -ne '0' -or $env:CC -ne 'sentinel-cc' -or $env:CGO_LDFLAGS -ne 'sentinel-ldflags') {
         throw 'Native build changed caller environment on failure'
     }
     Write-Host 'PASS: failed native build invalidates both ABI outputs and preserves environment'
