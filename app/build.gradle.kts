@@ -149,6 +149,11 @@ android {
         kotlinCompilerExtensionVersion = "1.5.8"
     }
     packaging {
+        jniLibs {
+            // Documented fallback for AGP below 8.5.1: extract compressed JNI
+            // libraries instead of mmap'ing uncompressed entries from the APK.
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

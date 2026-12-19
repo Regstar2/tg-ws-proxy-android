@@ -123,8 +123,8 @@ foreach ($abi in $abis) {
 $sourceApk = Join-Path $root "artifacts\apk\release\tgwsproxy-release-$abi.apk"
 $artifactName = "TgWsProxy-Android-$Version-$abi.apk"
 if (-not (Test-Path $sourceApk)) { throw "Missing APK: $sourceApk" }
-& py -3 (Join-Path $PSScriptRoot 'audit-apk-abis.py') $sourceApk $abi
-if ($LASTEXITCODE -ne 0) { throw "APK ABI validation failed for $abi" }
+& py -3 (Join-Path $PSScriptRoot 'audit-apk-abis.py') $sourceApk $abi --check-zipalign
+if ($LASTEXITCODE -ne 0) { throw "APK native ABI or 16 KiB alignment validation failed for $abi" }
 Write-Host "==> Verify $abi APK package/version metadata"
 $badgingLines = @(& $aapt.FullName dump badging $sourceApk)
 if ($LASTEXITCODE -ne 0) {
