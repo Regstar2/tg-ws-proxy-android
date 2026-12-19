@@ -64,4 +64,7 @@
     <string name="update_quick_ready">Обновление проверено. Нажмите для установки.</string>
     <string name="update_quick_failed">Не удалось обновить. Нажмите для подробностей.</string>
     <string name="update_quick_already_running">Обновление уже загружается. Дождитесь завершения.</string>
+    <string name="update_download_cache_error">Не удалось сохранить файл обновления. Проверьте хранилище устройства и повторите попытку.</string>
+    <string name="update_download_space_error">Недостаточно места для обновления. Освободите место и повторите попытку.</string>
+    <string name="update_download_interrupted">Загрузка обновления прервалась. Проверьте соединение и повторите попытку.</string>
 </resources>

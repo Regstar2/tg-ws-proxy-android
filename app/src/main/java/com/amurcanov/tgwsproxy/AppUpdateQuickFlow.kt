@@ -119,7 +119,7 @@ internal object AppUpdateQuickFlow {
                 throw cancelled
             } catch (error: Exception) {
                 Log.w(TAG, "Quick update failed: ${error.javaClass.simpleName}")
-                state = State.Failed(release, R.string.update_download_failed)
+                state = State.Failed(release, error.updateDownloadErrorMessage())
                 dispatchOrNotify(app)
             } finally {
                 downloadJob = null

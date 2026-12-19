@@ -224,8 +224,8 @@ private fun UpdateScreen(modifier: Modifier, autoDownload: Boolean, quickHandoff
                 state = UpdateState.Ready(release, verified)
             } catch (_: CancellationException) {
                 state = UpdateState.Cancelled(release)
-            } catch (_: Exception) {
-                state = UpdateState.Failed(release, R.string.update_download_failed)
+            } catch (error: Exception) {
+                state = UpdateState.Failed(release, error.updateDownloadErrorMessage())
             } finally {
                 runningJob = null
             }
