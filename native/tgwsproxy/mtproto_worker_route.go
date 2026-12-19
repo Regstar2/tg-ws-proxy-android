@@ -88,6 +88,7 @@ func (c *mtProtoRouteConnector) Connect(
 	var lastResult mtproxyfrontend.OutboundResult
 	var lastErr error
 	attempts := 0
+	cfPoolExhausted := false
 
 	for _, route := range routes {
 		if err := ctx.Err(); err != nil {
@@ -149,6 +150,9 @@ func (c *mtProtoRouteConnector) Connect(
 			return conn, result
 		}
 
+		if route == routeCFProxyWS {
+			cfPoolExhausted = cfPoolCanRecheck(result.Reason)
+		}
 		lastResult = result
 		lastErr = result.Err
 		if lastErr == nil {
@@ -160,6 +164,9 @@ func (c *mtProtoRouteConnector) Connect(
 		}
 	}
 
+	if cfPoolExhausted {
+		scheduleCFTimeoutRecheck(ctx, settings, request.DCID)
+	}
 	if lastResult.Reason == "" {
 		lastResult.Reason = "all_mtproto_routes_failed"
 	}
