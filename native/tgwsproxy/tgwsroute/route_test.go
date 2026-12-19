@@ -170,6 +170,26 @@ func TestLookupTelegramDC_EdgeCaseIPv4(t *testing.T) {
 	}
 }
 
+func TestLookupTelegramDC_DC5ProvisionalAddress(t *testing.T) {
+	const dst = "91.108.56.105"
+	info, ok := LookupTelegramDC(dst)
+	if want := (TelegramDCInfo{DC: 5}); !ok || info != want {
+		t.Fatalf("LookupTelegramDC(%s) = %+v, %t; want %+v, true", dst, info, ok, want)
+	}
+}
+
+func TestBlocksDirectPassthrough_UnknownDC5Neighbor(t *testing.T) {
+	const dst = "91.108.56.106"
+	if info, mapped := LookupTelegramDC(dst); mapped {
+		t.Fatalf("LookupTelegramDC(%s) unexpectedly mapped to %+v", dst, info)
+	}
+	for _, mode := range []ConnectionMode{ModeWorkerOnly, ModeCFOnly} {
+		if !BlocksDirectPassthrough(mode, dst, false) {
+			t.Errorf("%s should block direct passthrough for %s", mode, dst)
+		}
+	}
+}
+
 func TestBlocksDirectPassthrough_RestrictedModes(t *testing.T) {
 	for _, mode := range []ConnectionMode{ModeWorkerOnly, ModeCFOnly} {
 		if !BlocksDirectPassthrough(mode, "149.154.175.250", false) {

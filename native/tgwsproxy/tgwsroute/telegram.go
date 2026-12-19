@@ -38,6 +38,8 @@ var telegramDCByIP = map[string]TelegramDCInfo{
 	"2001:67c:4e8:f004::a": {DC: 4}, "2001:67c:4e8:f004::b": {DC: 4},
 	// DC5
 	"91.108.56.100": {DC: 5}, "91.108.56.101": {DC: 5},
+	// Seen as DC5 in Telegram config dated 2018-07-09; current media_only/CDN flags unverified.
+	"91.108.56.105": {DC: 5},
 	"91.108.56.116": {DC: 5}, "91.108.56.126": {DC: 5},
 	"91.108.56.198": {DC: 5},
 	"149.154.171.5": {DC: 5},
