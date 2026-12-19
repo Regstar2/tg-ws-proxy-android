@@ -508,7 +508,19 @@ func (r *Runtime) handleConnection(ctx context.Context, conn net.Conn, config Co
 
 	sessionID := SessionIDForRequest(request)
 	connectStarted := time.Now()
-	outbound, result := r.connector.Connect(ctx, request)
+	connectCtx, cancelConnect, stopWatching := pendingOutboundClientContext(ctx, conn)
+	defer cancelConnect(nil)
+	outbound, result := r.connector.Connect(connectCtx, request)
+	stopWatching()
+	if cause := context.Cause(connectCtx); cause != nil {
+		if outbound != nil {
+			_ = outbound.Close()
+		}
+		if ctx.Err() == nil {
+			r.log("MTProto pending outbound setup cancelled: local socket error: %v", cause)
+		}
+		return
+	}
 	r.updateRouteTruthFor(ctx,result)
 	logRequest := result.Reason != "cfproxy_unavailable" || LogCFPoolMiss(result.CFPoolMissCount)
 	if logRequest {
