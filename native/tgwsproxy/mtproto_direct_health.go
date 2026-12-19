@@ -140,6 +140,18 @@ func directTCPBackoff(reason string, failures int) time.Duration {
 	return delay
 }
 
+// Only IP-literal dial timeouts belong to the previous network. A timeout for
+// a hostname can also be a DNS error; leave it and all other reasons intact.
+func clearDirectTCPIPTimeouts() {
+	directTCPHealthRuntime.Lock()
+	defer directTCPHealthRuntime.Unlock()
+	for key, state := range directTCPHealthRuntime.states {
+		if state.Reason == directTCPFailureTimeout && net.ParseIP(key.Target) != nil {
+			delete(directTCPHealthRuntime.states, key)
+		}
+	}
+}
+
 func resetDirectTCPHealthForTests() {
 	directTCPHealthRuntime.Lock()
 	directTCPHealthRuntime.states = make(map[directTCPHealthKey]directTCPHealthState)

@@ -3622,6 +3622,13 @@ func GetStats() *C.char {
 	return C.CString(s)
 }
 
+//export ResetNetworkTimeouts
+func ResetNetworkTimeouts() {
+	clearDirectIPCooldowns()
+	clearDirectTCPIPTimeouts()
+	cfPool.ResetTimeoutCooldowns()
+}
+
 //export ResetCFDomainCooldowns
 func ResetCFDomainCooldowns() {
 	cfPool.ResetCooldowns()

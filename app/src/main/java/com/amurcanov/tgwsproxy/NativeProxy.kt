@@ -15,6 +15,7 @@ interface ProxyLibrary : Library {
     fun SetPoolSize(size: Int)
     fun GetStats(): Pointer?
     fun ResetCFDomainCooldowns()
+    fun ResetNetworkTimeouts()
     fun SetManualCFDomains(domains: String)
     fun SetCachedCFDomains(domains: String)
     fun GetAdaptiveRouteStats(): Pointer?
@@ -78,6 +79,9 @@ object NativeProxy {
         val res = ptr.getString(0)
         ProxyLibrary.INSTANCE.FreeString(ptr)
         return res
+    }
+    fun resetNetworkTimeouts() {
+        ProxyLibrary.INSTANCE.ResetNetworkTimeouts()
     }
     fun resetCfDomainCooldowns() {
         ProxyLibrary.INSTANCE.ResetCFDomainCooldowns()

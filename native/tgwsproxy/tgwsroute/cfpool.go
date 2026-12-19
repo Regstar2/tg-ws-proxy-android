@@ -221,6 +221,18 @@ func (p *CFDomainPool) MarkSuccess(dc int, domain string, latencyMs int64) CFDom
 	return *health
 }
 
+// ResetTimeoutCooldowns drops network-specific penalties after validated connectivity changes.
+func (p *CFDomainPool) ResetTimeoutCooldowns() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, health := range p.health {
+		if health.LastFailureReason == CFFailureTimeout {
+			health.CooldownUntil = 0
+			health.ConsecutiveFailures = 0
+		}
+	}
+}
+
 func (p *CFDomainPool) ResetCooldowns() {
 	p.mu.Lock()
 	for _, health := range p.health {
