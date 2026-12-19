@@ -1840,13 +1840,15 @@ func workerWebSocketReusable(ws *RawWebSocket) bool {
 }
 
 type WorkerWsPool struct {
-	mu        sync.Mutex
-	idle      map[WorkerPoolKey][]poolEntry
-	refilling map[WorkerPoolKey]bool
-	dialer    workerPoolDialer
-	reusable  func(*RawWebSocket) bool
-	now       func() float64
-	maxAge    float64
+	mu           sync.Mutex
+	idle         map[WorkerPoolKey][]poolEntry
+	refilling    map[WorkerPoolKey]uint64
+	nextRefillID uint64
+	dialer       workerPoolDialer
+	reusable     func(*RawWebSocket) bool
+	now          func() float64
+	circuitNow   func() time.Time
+	maxAge       float64
 }
 
 func newWorkerWsPool(dialer workerPoolDialer) *WorkerWsPool {
@@ -1854,12 +1856,13 @@ func newWorkerWsPool(dialer workerPoolDialer) *WorkerWsPool {
 		dialer = defaultWorkerPoolDialer{}
 	}
 	return &WorkerWsPool{
-		idle:      make(map[WorkerPoolKey][]poolEntry),
-		refilling: make(map[WorkerPoolKey]bool),
-		dialer:    dialer,
-		reusable:  workerWebSocketReusable,
-		now:       monoNow,
-		maxAge:    100.0,
+		idle:       make(map[WorkerPoolKey][]poolEntry),
+		refilling:  make(map[WorkerPoolKey]uint64),
+		dialer:     dialer,
+		reusable:   workerWebSocketReusable,
+		now:        monoNow,
+		circuitNow: time.Now,
+		maxAge:     100.0,
 	}
 }
 
@@ -1894,35 +1897,67 @@ func (p *WorkerWsPool) Get(key WorkerPoolKey) *RawWebSocket {
 	return nil
 }
 
-func (p *WorkerWsPool) scheduleRefillLocked(key WorkerPoolKey) {
-	if !workerWsPreconnectActive() || workerWsPreconnectTargetSize() <= 0 || p.refilling[key] {
-		return
-	}
-	p.refilling[key] = true
-	go p.refill(key)
+func (p *WorkerWsPool) canRefill(domain string) bool {
+	_, blocked := activeWorkerCircuit(domain, p.circuitNow())
+	return !blocked
 }
 
-func (p *WorkerWsPool) refill(key WorkerPoolKey) {
+func (p *WorkerWsPool) scheduleRefillLocked(key WorkerPoolKey) bool {
+	if !workerWsPreconnectActive() || workerWsPreconnectTargetSize() <= 0 ||
+		p.refilling[key] != 0 || !p.canRefill(key.WorkerDomain) {
+		return false
+	}
+	p.nextRefillID++
+	refillID := p.nextRefillID
+	p.refilling[key] = refillID
+	go p.refill(key, refillID)
+	return true
+}
+
+func (p *WorkerWsPool) refill(key WorkerPoolKey, refillID uint64) {
 	defer func() {
 		p.mu.Lock()
-		delete(p.refilling, key)
+		// CloseAll invalidates old refills without touching the ownership
+		// of a newer refill for the same key.
+		if p.refilling[key] == refillID {
+			delete(p.refilling, key)
+		}
 		p.mu.Unlock()
 	}()
 
 	p.mu.Lock()
-	needed := workerWsPreconnectTargetSize() - len(p.idle[key])
-	p.mu.Unlock()
-	if needed <= 0 {
+	if p.refilling[key] != refillID {
+		p.mu.Unlock()
 		return
 	}
+	needed := workerWsPreconnectTargetSize() - len(p.idle[key])
+	p.mu.Unlock()
 
 	for i := 0; i < needed; i++ {
+		p.mu.Lock()
+		canDial := p.refilling[key] == refillID && p.canRefill(key.WorkerDomain)
+		p.mu.Unlock()
+		if !canDial {
+			return
+		}
+
 		ws, err := p.dialer.DialWorker(key)
+		p.mu.Lock()
+		if p.refilling[key] != refillID || !p.canRefill(key.WorkerDomain) {
+			p.mu.Unlock()
+			if ws != nil {
+				ws.Close()
+			}
+			return
+		}
 		if err != nil || ws == nil {
 			stats.workerWsPreconnectRefillErr.Add(1)
+			p.mu.Unlock()
+			if ws != nil {
+				ws.Close()
+			}
 			continue
 		}
-		p.mu.Lock()
 		p.idle[key] = append(p.idle[key], poolEntry{ws: ws, created: p.now()})
 		p.mu.Unlock()
 	}
@@ -1935,11 +1970,14 @@ func (p *WorkerWsPool) Warmup(settings runtimeSettings, workerDomains []string) 
 	keys := workerWarmupKeys(settings, workerDomains)
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	scheduled := 0
 	for _, key := range keys {
-		p.scheduleRefillLocked(key)
+		if p.scheduleRefillLocked(key) {
+			scheduled++
+		}
 	}
-	if len(keys) > 0 && logInfo != nil {
-		logInfo.Printf("Worker pool warmup scheduled for %d effective non-media target(s) across %d worker(s)", len(keys), len(workerDomains))
+	if scheduled > 0 && logInfo != nil {
+		logInfo.Printf("Worker pool warmup scheduled for %d effective non-media target(s) across %d worker(s)", scheduled, len(workerDomains))
 	}
 }
 
