@@ -149,6 +149,11 @@ android {
         kotlinCompilerExtensionVersion = "1.5.8"
     }
     packaging {
+        jniLibs {
+            // Documented fallback for AGP below 8.5.1: extract compressed JNI
+            // libraries instead of mmap'ing uncompressed entries from the APK.
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -183,7 +188,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material")
-    implementation("net.java.dev.jna:jna:5.14.0@aar")
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.android.tools.build:apksig:8.5.2")
     implementation("androidx.compose.material:material-icons-extended")

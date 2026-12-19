@@ -27,17 +27,33 @@ ELF32/ARM and ELF64/AArch64 with NDK llvm-readelf, then copies them into jniLibs
 only after both succeed. Requested stale libraries are invalidated before build.
 `GOARM=7` applies only to ARMv7. The script restores the caller's Go/CGO environment.
 
-Debug outputs: `app/build/outputs/apk/debug/app-{armeabi-v7a,arm64-v8a,universal}-debug.apk`.
-Release outputs use the same suffixes under `release/`. `build-apk.ps1` copies all
-three into `artifacts/apk/`; the historical `tgwsproxy-debug.apk` alias is Universal.
-`release.ps1` validates metadata/signatures and writes three versioned APKs plus
-three `.sha256` sidecars to `dist/`. It preserves unrelated local files in dist.
-Publish only the current version's six files from a clean release workspace.
+Debug outputs: `app/build/outputs/apk/debug/app-{armeabi-v7a,arm64-v8a,x86,x86_64,universal}-debug.apk`.
+Release outputs use the same suffixes under `release/`. `build-apk.ps1` copies
+all five into `artifacts/apk/`; the historical `tgwsproxy-debug.apk` alias is Universal.
+`release.ps1` validates metadata and signatures and writes five versioned APKs
+plus five `.sha256` sidecars to `dist/`. Publish only those ten files for the current version.
 
-`scripts/audit-apk-abis.py APK VARIANT` rejects unexpected libraries, missing
-`libjnidispatch.so`/`libtgwsproxy.so`, duplicate ZIP entries and mismatched ELF
-class/machine. Release workflow changes are source changes only; running a local
-release build does not publish anything.
+### 16 KiB APK checks
+
+On the pinned AGP 8.2.2 toolchain, JNI entries are compressed so Android extracts
+native libraries instead of mapping them directly from the APK. This is the
+[Android-documented fallback](https://developer.android.com/guide/practices/page-sizes)
+for AGP below 8.5.1. Extraction can use more installed storage. It does not
+remove the independent ELF page-alignment requirement.
+
+The 64-bit Go builds append the [Android-recommended linker options](https://developer.android.com/guide/practices/page-sizes) for NDK r27 and older without changing 32-bit flags. The app uses JNA 5.17.0 for the prebuilt `libjnidispatch.so`: the Android 16 KiB fix is tracked in [JNA #1647](https://github.com/java-native-access/jna/issues/1647), and both 64-bit AAR libraries still have to pass the final ELF audit.
+
+`python scripts/audit-apk-abis.py APK VARIANT --check-zipalign` checks the
+native ABI payload and requires every `PT_LOAD` in both 64-bit libraries to
+support 16 KiB alignment. It also runs SDK `zipalign -c -P 16 -v 4` on the same
+APK with Build Tools 35.0.0 or newer. Windows CI runs this gate for debug splits;
+release scripts run it on signed APKs before publishing. The check is read-only:
+never align or rewrite an APK after signing. The existing signature and metadata
+checks still apply.
+
+Static checks are not a device result. Validate native loading and normal app
+startup on an ARM64 Android device booted with 16 KiB pages before calling the
+Nothing Phone crash fixed.
 
 ## Build on Android with Termux (ARM64)
 

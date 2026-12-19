@@ -134,6 +134,15 @@ jobs:
           Copy-Item -LiteralPath $manifestHelperSource -Destination $manifestHelperPath -Force
           "RELEASE_ASSET_MANIFEST_PATH=$manifestHelperPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+          # Validate final dist APKs using the workflow-ref gate even if an older tag lacks it.
+          $apkAuditSource = Join-Path $env:GITHUB_WORKSPACE 'scripts/audit-apk-abis.py'
+          if (-not (Test-Path -LiteralPath $apkAuditSource)) {
+              throw "Release APK audit not found: $apkAuditSource"
+          }
+          $apkAuditPath = Join-Path $env:RUNNER_TEMP ("tgwsproxy-apk-audit-" + [guid]::NewGuid().ToString('N') + ".py")
+          Copy-Item -LiteralPath $apkAuditSource -Destination $apkAuditPath
+          "RELEASE_APK_AUDIT_PATH=$apkAuditPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
           git fetch --tags --force
           if ($LASTEXITCODE -ne 0) {
               throw 'git fetch --tags failed.'
@@ -321,6 +330,10 @@ jobs:
         if: steps.existing_release.outputs.skip_build != 'true'
         shell: pwsh
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:RELEASE_APK_AUDIT_PATH) -or
+              -not (Test-Path -LiteralPath $env:RELEASE_APK_AUDIT_PATH)) {
+              throw 'The release APK audit was not preserved before tag checkout.'
+          }
           $files = @(Get-ChildItem './dist' -File -Recurse)
 
           if ($files.Count -eq 0) {
@@ -339,8 +352,8 @@ jobs:
           $apkPath = Join-Path './dist' $apkName
           $checksumPath = Join-Path './dist' $checksumName
           if (-not (Test-Path -LiteralPath $apkPath) -or -not (Test-Path -LiteralPath $checksumPath)) { throw 'Missing release artifact pair' }
-          py -3 ./scripts/audit-apk-abis.py $apkPath $abi
-          if ($LASTEXITCODE -ne 0) { throw "APK ABI audit failed: $abi" }
+          py -3 $env:RELEASE_APK_AUDIT_PATH $apkPath $abi --check-zipalign
+          if ($LASTEXITCODE -ne 0) { throw "Final APK native ABI or 16 KiB alignment audit failed: $abi" }
 
           $checksumLine = (Get-Content -LiteralPath $checksumPath -Raw).Trim()
           $escapedApkName = [regex]::Escape($apkName)

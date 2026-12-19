@@ -40,7 +40,7 @@ $targets = @{
 }
 
 $saved = @{}
-foreach ($name in @('GOOS', 'GOARCH', 'GOARM', 'CGO_ENABLED', 'CC')) {
+foreach ($name in @('GOOS', 'GOARCH', 'GOARM', 'CGO_ENABLED', 'CC', 'CGO_LDFLAGS')) {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
@@ -102,6 +102,17 @@ try {
         $env:CGO_ENABLED = '1'
         $env:CC = $clang
         [Environment]::SetEnvironmentVariable('GOARM', $target.GoArm, 'Process')
+
+        # Reset the caller's value before each ABI; a previous 64-bit build must not affect 32-bit.
+        [Environment]::SetEnvironmentVariable('CGO_LDFLAGS', $saved['CGO_LDFLAGS'], 'Process')
+        if ($target.ElfClass -eq 'ELF64') {
+            # Keep Go's effective flags, including defaults and any user-supplied flags.
+            $effectiveLdFlags = (& $goExe env CGO_LDFLAGS) -join "`n"
+            if ($LASTEXITCODE -ne 0) {
+                throw "Could not get Go linker flags for $abi (exit code $LASTEXITCODE)"
+            }
+            $env:CGO_LDFLAGS = "$effectiveLdFlags -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384".TrimStart()
+        }
 
         Write-Host "==> Building $abi (GOARCH=$($target.GoArch), API=$ApiLevel)"
         Push-Location (Join-Path $repoRoot 'native\tgwsproxy')
