@@ -6,19 +6,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.FileProvider
 import com.android.apksig.ApkVerifier
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import kotlin.coroutines.coroutineContext
 
-private const val MAX_UPDATE_BYTES = 100L * 1024L * 1024L
-private const val MAX_CHECKSUM_BYTES = 4096
 private const val MAX_REDIRECTS = 5
 private const val APK_MIME = "application/vnd.android.package-archive"
 
@@ -26,102 +19,22 @@ class UpdateInstallException(message: String) : IOException(message)
 
 /** Never pass an APK to Android until its hash, signature and identity pass validation. */
 class AppUpdateInstaller(private val context: Context) {
-    private val downloadMutex = Mutex()
     private val directory: File get() = File(context.cacheDir, "verified-updates")
-    private val pendingFile: File get() = File(directory, "release.apk.part")
     private val verifiedFile: File get() = File(directory, "release.apk")
+    private val downloader = AppUpdateDownloader(directory, ::openVerifiedConnection, ::verifySignedPackage)
 
     init {
         // Never reuse APKs left from an earlier process or release.
-        discard()
+        discardPreviousProcessFiles()
     }
 
     suspend fun download(
         release: GitHubReleaseInfo,
         onProgress: suspend (Long, Long) -> Unit,
-    ): File = withContext(Dispatchers.IO) {
-        // The startup popup and Updates screen share this installer. A second
-        // request must not delete an APK that is still being verified.
-        if (!downloadMutex.tryLock()) {
-            throw UpdateInstallException("Update download is already in progress")
-        }
-        try {
-        val selection = AppUpdateAssetSelector.select(release, android.os.Build.SUPPORTED_ABIS.orEmpty().toList())
+    ): File {
+        val selection = AppUpdateAssetSelector.select(release, Build.SUPPORTED_ABIS.orEmpty().toList())
             ?: throw UpdateInstallException("No verifiable official APK for this release")
-        directory.mkdirs()
-        pendingFile.delete()
-        verifiedFile.delete()
-        try {
-            val officialChecksum = selection.checksum?.let { asset ->
-                val rawBytes = downloadBytes(asset.downloadUrl)
-                asset.digest?.let { metadata ->
-                    val expected = metadata.takeIf {
-                        it.matches(Regex("^sha256:[0-9a-fA-F]{64}$"))
-                    }?.substringAfter(':')?.lowercase()
-                        ?: throw UpdateInstallException("Invalid checksum asset digest")
-                    if (sha256(rawBytes) != expected) {
-                        throw UpdateInstallException("Checksum asset digest mismatch")
-                    }
-                }
-                AppUpdateAssetSelector.parseChecksum(
-                    String(rawBytes, Charsets.US_ASCII), selection.apk.name,
-                )
-                    ?: throw UpdateInstallException("Invalid release checksum")
-            }
-            val expectedHash = selection.metadataSha256 ?: officialChecksum
-                ?: throw UpdateInstallException("Missing official SHA-256")
-            if (officialChecksum != null && selection.metadataSha256 != null &&
-                officialChecksum != selection.metadataSha256
-            ) throw UpdateInstallException("Release checksum disagreement")
-            val digest = MessageDigest.getInstance("SHA-256")
-            val response = openVerifiedConnection(selection.apk.downloadUrl)
-            try {
-                if (response.responseCode != HttpURLConnection.HTTP_OK) {
-                    throw UpdateInstallException("APK download HTTP " + response.responseCode)
-                }
-                val length = response.contentLengthLong
-                val mime = response.contentType?.substringBefore(';')?.trim()?.lowercase()
-                if (mime !in setOf("application/octet-stream", "application/vnd.android.package-archive")) {
-                    throw UpdateInstallException("Unexpected APK MIME type")
-                }
-                if (length > MAX_UPDATE_BYTES || (length >= 0 && length != selection.apk.size)) {
-                    throw UpdateInstallException("Unexpected APK content length")
-                }
-                val buffer = ByteArray(32 * 1024)
-                var received = 0L
-                response.inputStream.use { input ->
-                    pendingFile.outputStream().buffered().use { output ->
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val count = input.read(buffer)
-                            if (count == -1) break
-                            received += count
-                            if (received > MAX_UPDATE_BYTES || received > selection.apk.size) {
-                                throw UpdateInstallException("APK size limit exceeded")
-                            }
-                            digest.update(buffer, 0, count)
-                            output.write(buffer, 0, count)
-                            onProgress(received, selection.apk.size)
-                        }
-                    }
-                }
-                if (received != selection.apk.size) throw UpdateInstallException("Incomplete APK")
-            } finally {
-                response.disconnect()
-            }
-            val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (actualHash != expectedHash) throw UpdateInstallException("APK SHA-256 mismatch")
-            verifySignedPackage(pendingFile)
-            if (!pendingFile.renameTo(verifiedFile)) throw UpdateInstallException("Unable to finalize APK")
-            verifiedFile
-        } catch (error: Exception) {
-            pendingFile.delete()
-            verifiedFile.delete()
-            throw error
-        }
-        } finally {
-            downloadMutex.unlock()
-        }
+        return downloader.download(selection, onProgress)
     }
 
     @Suppress("DEPRECATION")
@@ -182,31 +95,12 @@ class AppUpdateInstaller(private val context: Context) {
         }
     }
 
-    fun discard() {
-        pendingFile.delete()
+    private fun discardPreviousProcessFiles() {
+        directory.listFiles { file ->
+            file.isFile && (file.name == "release.apk.part" ||
+                (file.name.startsWith(UPDATE_STAGE_PREFIX) && file.name.endsWith(UPDATE_STAGE_SUFFIX)))
+        }?.forEach { it.delete() }
         verifiedFile.delete()
-    }
-
-    private fun downloadBytes(url: String): ByteArray {
-        val connection = openVerifiedConnection(url)
-        try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK ||
-                connection.contentLengthLong > MAX_CHECKSUM_BYTES
-            ) throw UpdateInstallException("Checksum download failed")
-            connection.inputStream.use { input ->
-                val bytes = ByteArray(MAX_CHECKSUM_BYTES + 1)
-                var total = 0
-                while (total < bytes.size) {
-                    val count = input.read(bytes, total, bytes.size - total)
-                    if (count < 0) break
-                    total += count
-                }
-                if (total > MAX_CHECKSUM_BYTES) throw UpdateInstallException("Checksum too large")
-                return bytes.copyOf(total)
-            }
-        } finally {
-            connection.disconnect()
-        }
     }
 
     private fun openVerifiedConnection(url: String): HttpURLConnection {
