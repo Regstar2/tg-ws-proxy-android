@@ -35,6 +35,8 @@ class ProxyService : Service() {
     private val commandDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val commandScope = CoroutineScope(SupervisorJob() + commandDispatcher)
     private val pendingCommands = AtomicInteger()
+    // Updated only on Android's main-thread service command callback.
+    private var restartRequested = false
     private var allowTileConfirmation = false
     private val speedSampler = SpeedSampler()
     private val notificationUpdateGate = ProxyNotificationUpdateGate()
@@ -85,21 +87,25 @@ class ProxyService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val commandIntent = intent ?: run {
-            stopSelfResult(startId)
-            return START_NOT_STICKY
+        val command = ProxyServiceCommand.resolve(intent != null, intent?.action)
+        if (command == null) {
+            // Invalid commands cannot change the restart policy of an existing service.
+            if (!_isRunning.value && pendingCommands.get() == 0) stopSelfResult(startId)
+            return if (restartRequested) START_STICKY else START_NOT_STICKY
         }
-        val action = commandIntent.action
-        if (action !in setOf(ACTION_START, ACTION_STOP, ACTION_RECONNECT, ACTION_RECONFIGURE)) {
-            stopSelfResult(startId)
-            return START_NOT_STICKY
-        }
+        restartRequested = command.restartRequested(restartRequested)
         // startForegroundService must be acknowledged before an earlier native command completes.
-        if (action == ACTION_START && !_isRunning.value) {
+        if (command != ProxyServiceCommand.STOP && !_isRunning.value) {
             ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.STARTING) }
             try {
                 startForegroundWithNotification()
             } catch (error: RuntimeException) {
+                AppLogger.e(
+                    context = this,
+                    category = AppLogCategory.APP,
+                    message = "PROXY_FOREGROUND_START_FAILED",
+                    details = mapOf("command" to command.name, "error" to error.javaClass.simpleName),
+                )
                 ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
                 ProxyTileCommandGate.release()
                 ProxyQuickSettingsTileService.requestRefresh(this)
@@ -111,8 +117,13 @@ class ProxyService : Service() {
         pendingCommands.incrementAndGet()
         commandScope.launch {
             try {
-                when (action) {
-                    ACTION_START -> {
+                when (command) {
+                    ProxyServiceCommand.RESTORE -> {
+                        allowTileConfirmation = false
+                        if (!_isRunning.value) restoreProxy()
+                    }
+                    ProxyServiceCommand.START -> {
+                        val commandIntent = requireNotNull(intent)
                         // Only an explicitly validated UI start can establish first-run tile trust.
                         allowTileConfirmation = commandIntent.hasExtra(EXTRA_PORT)
                         loadLastConfig()
@@ -131,17 +142,24 @@ class ProxyService : Service() {
                             startProxy(port, ips, poolSize, frontendType)
                         }
                     }
-                    ACTION_STOP -> {
+                    ProxyServiceCommand.STOP -> {
                         allowTileConfirmation = false
                         logAction("stop")
                         stopProxy()
                     }
-                    ACTION_RECONNECT -> {
+                    ProxyServiceCommand.RECONNECT -> {
                         allowTileConfirmation = false
                         logAction("reconnect")
                         reconnectProxy()
                     }
-                    ACTION_RECONFIGURE -> {
+                    ProxyServiceCommand.RECONFIGURE -> {
+                        // A queued network change must not revive an explicitly stopped proxy.
+                        if (!_isRunning.value) {
+                            stopForegroundServiceNotification()
+                            ProxyRuntimeState.reset()
+                            return@launch
+                        }
+                        val commandIntent = requireNotNull(intent)
                         allowTileConfirmation = commandIntent.hasExtra(EXTRA_PORT)
                         loadLastConfig()
                         logAction("reconfigure")
@@ -173,7 +191,34 @@ class ProxyService : Service() {
                 }
             }
         }
-        return START_NOT_STICKY
+        return if (restartRequested) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun restoreProxy() {
+        logAction("system_restore")
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val current = ProxyRuntimeConfigFactory.fromPreferences(prefs).build(this)
+        val config = current?.let {
+            ProxySavedConfig(
+                port = it.port,
+                runtimeConfig = it.ips,
+                poolSize = it.poolSize,
+                frontendType = LocalProxyFrontendRepository(prefs).load(),
+            )
+        }
+        // Never restore stale route tokens or start with an invalid configuration.
+        if (config == null || !config.isSufficientForStart() || config.runtimeConfig.isBlank()) {
+            ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
+            stopForegroundServiceNotification()
+            ProxyQuickSettingsTileService.requestRefresh(this)
+            AppLogger.w(
+                context = this,
+                category = AppLogCategory.APP,
+                message = "PROXY_SYSTEM_RESTORE_INVALID_CONFIG",
+            )
+            return
+        }
+        startProxy(config.port, config.runtimeConfig, config.poolSize, config.frontendType)
     }
 
     private fun saveLastConfig(
@@ -561,6 +606,7 @@ class ProxyService : Service() {
         speedSampler.reset()
         _isRunning.value = true
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.RUNNING) }
+        startMetricsLoop()
         updateNotification(force = true)
         ProxyQuickSettingsTileService.requestRefresh(this)
     }
@@ -917,7 +963,9 @@ class ProxyService : Service() {
         )
     }
 
+    @Synchronized
     private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,
@@ -926,6 +974,7 @@ class ProxyService : Service() {
         wakeLock?.acquire()
     }
 
+    @Synchronized
     private fun releaseWakeLock() {
         try {
             wakeLock?.let {
