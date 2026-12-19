@@ -192,7 +192,8 @@ func TestWorkerPoolCapsPreconnectPerKey(t *testing.T) {
 		pool.CloseAll()
 	})
 
-	pool.refill(testWorkerKey())
+	pool.Get(testWorkerKey())
+	waitWorkerPoolRefills(t, pool)
 
 	if got := pool.IdleCount(); got != workerWsPreconnectMaxPerKey {
 		t.Fatalf("idle count = %d, want %d", got, workerWsPreconnectMaxPerKey)

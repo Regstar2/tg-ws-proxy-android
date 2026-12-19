@@ -83,11 +83,9 @@ func updateProxyMetrics(route routeKind, latencyMs int64, errReason string) {
 func exportProxyStatus() string {
 	settings := getRuntimeSettings()
 	running := 0
-	globalMu.Lock()
-	if globalCancel != nil {
+	if socks5Runtime.isRunning() {
 		running = 1
 	}
-	globalMu.Unlock()
 
 	activeRoute := ""
 	if v := lastActiveRouteKind.Load(); v != nil {
