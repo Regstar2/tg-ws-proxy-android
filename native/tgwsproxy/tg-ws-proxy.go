@@ -2978,8 +2978,17 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 	logInfo.Printf("    SOCKS5 proxy -> %s:%d  (no user/pass)", host, port)
 	logInfo.Println(strings.Repeat("=", 60))
 
+	var maintenance sync.WaitGroup
+	runMaintenance := func(fn func()) {
+		maintenance.Add(1)
+		go func() {
+			defer maintenance.Done()
+			fn()
+		}()
+	}
+
 	// Stats logger
-	go func() {
+	runMaintenance(func() {
 		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -3005,7 +3014,7 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 				logInfo.Printf("stats: %s idle=%d | ws_bl: %s", stats.Summary(), idleCount, bl)
 			}
 		}
-	}()
+	})
 
 	settings := getRuntimeSettings()
 	skipWarmup := settings.Mode == modeCFOnly || settings.Mode == modeWorkerOnly ||
@@ -3018,13 +3027,13 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 		wsPool.Warmup(dcOptMap)
 
 		// Periodic pool maintenance
-		go wsPool.Maintain(srvCtx, dcOptMap)
+		runMaintenance(func() { wsPool.Maintain(srvCtx, dcOptMap) })
 	}
 	workerDomains := workerWarmupDomains(settings)
 	workerPreconnectActive := workerWsPreconnectActiveForSettings(settings)
 	if settings.workerRouteAvailable() && workerPreconnectActive && len(workerDomains) > 0 {
 		workerPool.Warmup(settings, workerDomains)
-		go workerPool.Maintain(srvCtx, settings, workerDomains)
+		runMaintenance(func() { workerPool.Maintain(srvCtx, settings, workerDomains) })
 		logInfo.Printf("  Worker WS preconnect enabled domains=%d", len(workerDomains))
 	} else {
 		logInfo.Printf("  Worker WS preconnect skipped enabled=%t route_available=%t domains=%d",
@@ -3036,8 +3045,11 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 	var listenerMu sync.Mutex
 	currentListener := listener
 
-	// Accept loop
+	// Join the accept loop before waiting for its handlers. Otherwise an
+	// accepted client can add itself to the group after shutdown starts.
+	acceptDone := make(chan struct{})
 	go func() {
+		defer close(acceptDone)
 		current := listener
 		for {
 			conn, err := current.Accept()
@@ -3065,6 +3077,11 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 							continue
 						}
 						listenerMu.Lock()
+						if srvCtx.Err() != nil {
+							_ = next.Close()
+							listenerMu.Unlock()
+							return
+						}
 						currentListener = next
 						listenerMu.Unlock()
 						current = next
@@ -3074,11 +3091,19 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 					continue
 				}
 			}
+			if srvCtx.Err() != nil {
+				_ = conn.Close()
+				return
+			}
 			activeConns.Add(1)
-			go func() {
+			go func(conn net.Conn) {
 				defer activeConns.Done()
+				// Closing the listener cannot interrupt reads on a socket it
+				// has already accepted (e.g. an incomplete local request).
+				stopClose := context.AfterFunc(srvCtx, func() { _ = conn.Close() })
+				defer stopClose()
 				handleClient(srvCtx, conn)
-			}()
+			}(conn)
 		}
 	}()
 
@@ -3089,19 +3114,17 @@ func runProxy(ctx context.Context, host string, port int, dcOptMap map[int]strin
 	_ = currentListener.Close()
 	listenerMu.Unlock()
 
-	// Wait for active connections with timeout
-	done := make(chan struct{})
-	go func() {
-		activeConns.Wait()
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		logInfo.Println("All connections closed gracefully")
-	case <-time.After(30 * time.Second):
-		logWarn.Println("Graceful shutdown timed out after 30s")
-	}
+	<-acceptDone
+	// Report a slow drain but never hand the shared runtime to a new run
+	// while old handlers are still allowed to publish state.
+	warn := logWarn
+	slowShutdown := time.AfterFunc(30*time.Second, func() {
+		warn.Println("Still waiting for SOCKS5 connections to close after 30s")
+	})
+	activeConns.Wait()
+	maintenance.Wait()
+	slowShutdown.Stop()
+	logInfo.Println("All connections closed gracefully")
 
 	// Close pool connections
 	wsPool.CloseAll()
@@ -3360,9 +3383,7 @@ func parseCachedCFDomains(raw string) ([]string, bool) {
 // ---------------------------------------------------------------------------
 
 var (
-	globalCtx    context.Context
-	globalCancel context.CancelFunc
-	globalMu     sync.Mutex
+	socks5Runtime socks5Lifecycle
 
 	mtProtoRuntime              = mtproxyfrontend.NewRuntime(mtProtoLogWriter{}, newMtProtoRouteConnector())
 	mtProtoWorkerPreconnectMu   sync.Mutex
@@ -3426,60 +3447,33 @@ func stopMtProtoWorkerPreconnect(closePool bool) {
 
 //export StartProxy
 func StartProxy(cHost *C.char, port C.int, cDcIps *C.char, verbose C.int) C.int {
-	globalMu.Lock()
-	defer globalMu.Unlock()
+	return C.int(startSocks5Proxy(C.GoString(cHost), int(port), C.GoString(cDcIps), verbose != 0))
+}
 
-	if globalCancel != nil {
-		return -1 // Already running
-	}
-
-	host := C.GoString(cHost)
-	goPort := int(port)
-	dcIpsStr := C.GoString(cDcIps)
-	isVerbose := int(verbose) != 0
-
-	initLogging(isVerbose)
-
-	dcOptMap, settings, err := parseRuntimeConfig(dcIpsStr)
-	if err != nil {
-		logError.Printf("parseRuntimeConfig: %v", err)
-		return -2
-	}
-	setRuntimeSettings(settings)
-	setCfProxyConfig(settings.CF)
-
-	globalCtx, globalCancel = context.WithCancel(context.Background())
-
-	started := make(chan error, 1)
-	go func() {
-		if err := runProxy(globalCtx, host, goPort, dcOptMap, started); err != nil {
-			logError.Printf("runProxy error: %v", err)
+func startSocks5Proxy(host string, port int, runtimeConfig string, verbose bool) int {
+	return socks5Runtime.start(func() (socks5Serve, int) {
+		initLogging(verbose)
+		dcOptMap, settings, err := parseRuntimeConfig(runtimeConfig)
+		if err != nil {
+			logError.Printf("parseRuntimeConfig: %v", err)
+			return nil, -2
 		}
-	}()
-	if err := <-started; err != nil {
-		globalCancel()
-		globalCancel = nil
-		globalCtx = nil
-		return -3
-	}
-
-	return 0
+		setRuntimeSettings(settings)
+		setCfProxyConfig(settings.CF)
+		return func(ctx context.Context, started chan<- error) {
+			if err := runProxy(ctx, host, port, dcOptMap, started); err != nil {
+				logError.Printf("runProxy error: %v", err)
+			}
+		}, 0
+	}, resetStoppedSocks5State)
 }
 
 //export StopProxy
 func StopProxy() C.int {
-	globalMu.Lock()
-	defer globalMu.Unlock()
+	return C.int(socks5Runtime.stop())
+}
 
-	if globalCancel == nil {
-		return -1
-	}
-
-	globalCancel()
-	globalCancel = nil
-	globalCtx = nil
-
-	// Reset state
+func resetStoppedSocks5State() {
 	stats.Reset()
 
 	wsBlackMu.Lock()
@@ -3490,13 +3484,8 @@ func StopProxy() C.int {
 	dcFailUntil = make(map[[2]int]float64)
 	dcFailMu.Unlock()
 
-	wsPool.CloseAll()
-	workerPool.CloseAll()
 	resetWorkerRouteCooldowns()
-	clearDirectIPCooldowns()
 	resetProxyRouteDisplayState()
-
-	return 0
 }
 
 //export StartMtProtoProxy
