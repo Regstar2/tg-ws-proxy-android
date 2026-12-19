@@ -64,4 +64,7 @@
     <string name="update_quick_ready">Update verified. Tap to install.</string>
     <string name="update_quick_failed">Update failed. Tap to see details.</string>
     <string name="update_quick_already_running">An update is already downloading. Wait for it to finish.</string>
+    <string name="update_download_cache_error">Could not save the update APK. Check device storage and try again.</string>
+    <string name="update_download_space_error">Not enough free space for the update. Free some space and try again.</string>
+    <string name="update_download_interrupted">The update download was interrupted. Try again when the connection is stable.</string>
 </resources>

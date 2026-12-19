@@ -31,6 +31,17 @@
 - [ ] Confirm URL redirects stay on trusted HTTPS GitHub release CDN hosts and reject disallowed URL, MIME and oversize responses.
 - [ ] Test corrupt download, 403/404/429, lack of space, offline, interrupted read, cancelled and repeated requests.
 
+## Downloader regressions (offline)
+
+`AppUpdateDownloadResilienceTest` uses temporary directories and an in-process HTTP fixture. It covers:
+
+- no HTTP before rejecting an invalid cache location or a known shortage of space, including when a separate checksum file is listed;
+- rejected truncated or interrupted streams, cleanup of this attempt's staging, and a complete retry;
+- cancellation during progress or signature verification, without publishing an incomplete or cancelled attempt;
+- concurrent requests, hash mismatch and verifier rejection, without removing a previous verified APK.
+
+The test checks the handoff contract with a fake verifier. Production still requires the existing APK signature, installed signer, package, version, Android compatibility and ABI checks before handoff. Cancellation is cooperative while Android's HTTP client is inside a blocking read; the existing connect and read timeouts bound that wait. A physical-device cancellation, actual storage exhaustion and Android package installer remain part of the device acceptance below.
+
 ## Physical device — signed APK (blocking)
 
 1. Start with an official release-signed APK, applicationId io.github.regstar2.tgwsproxy. Record OS version, ABI, installed versionCode and APK SHA-256.
