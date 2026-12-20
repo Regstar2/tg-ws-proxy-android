@@ -27,6 +27,9 @@ object ProxyRuntimeState {
     private val _uiMetrics = MutableStateFlow(ProxyUiMetrics())
     val uiMetrics: StateFlow<ProxyUiMetrics> = _uiMetrics.asStateFlow()
 
+    // Activity and tile collect this state only while visible/listening.
+    internal val metricsSubscriberCount: StateFlow<Int> get() = _uiMetrics.subscriptionCount
+
     internal fun update(block: (ProxyUiMetrics) -> ProxyUiMetrics) {
         _uiMetrics.value = block(_uiMetrics.value)
     }
