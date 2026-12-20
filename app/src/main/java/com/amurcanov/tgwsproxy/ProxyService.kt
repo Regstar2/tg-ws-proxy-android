@@ -4,8 +4,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -13,13 +15,18 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -29,7 +36,12 @@ import java.util.concurrent.atomic.AtomicLong
 
 class ProxyService : Service() {
 
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val startupWakeLock = ProxyStartupWakeLock(
+        createHandle = ::createStartupWakeLockHandle,
+        onFailure = { error ->
+            Log.w("ProxyService", "Startup wake lock operation failed: " + error.javaClass.simpleName)
+        },
+    )
     private var metricsJob: Job? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     // Native frontend commands must never overlap, including start/stop/reconfigure.
@@ -66,10 +78,6 @@ class ProxyService : Service() {
             "tgwsproxy_alerts_v2",
         )
         private val LEGACY_NOTIFICATION_IDS = listOf(1, 2)
-
-        // UI route truth should follow native MTProto connections within one second.
-        // NotificationUpdateGate independently limits SystemUI updates to 3 seconds.
-        private const val METRICS_POLL_INTERVAL_MS = 750L
 
         private const val PREFS = PROXY_PREFS_NAME
         private const val KEY_NOTIFICATION_CHANNELS_MIGRATED = "notification_channels_v3_migrated"
@@ -183,7 +191,6 @@ class ProxyService : Service() {
             } catch (error: Exception) {
                 _isRunning.value = false
                 ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
-                releaseWakeLock()
                 stopForegroundServiceNotification()
                 ProxyTileCommandGate.release()
                 ProxyQuickSettingsTileService.requestRefresh(this@ProxyService)
@@ -326,7 +333,9 @@ class ProxyService : Service() {
         ProxyQuickSettingsTileService.requestRefresh(this)
         startForegroundWithNotification()
         currentFrontend = frontend
-        val result = runCatching { frontend.start(config) }.getOrElse { error ->
+        val result = runCatching {
+            startupWakeLock.duringStartup { frontend.start(config) }
+        }.getOrElse { error ->
             LocalProxyFrontendStartResult(
                 state = LocalProxyFrontendState(frontend.type, LocalProxyFrontendStatus.FAILED),
                 errorCode = error.javaClass.simpleName,
@@ -339,7 +348,6 @@ class ProxyService : Service() {
         }
         saveLastConfig(port, ips, poolSize, frontendType)
         if (allowTileConfirmation) ProxyTileStartPolicy.confirmSuccessfulStart(this)
-        acquireWakeLock()
         speedSampler.reset()
         _isRunning.value = true
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.RUNNING) }
@@ -360,7 +368,9 @@ class ProxyService : Service() {
             startForegroundWithNotification()
         }
 
-        val result = runCatching { frontend.start(config) }.getOrElse { error ->
+        val result = runCatching {
+            startupWakeLock.duringStartup { frontend.start(config) }
+        }.getOrElse { error ->
             LocalProxyFrontendStartResult(
                 state = LocalProxyFrontendState(
                     type = frontend.type,
@@ -386,7 +396,6 @@ class ProxyService : Service() {
             LocalProxyFrontendType.MTPROTO_EXPERIMENTAL,
         )
         if (allowTileConfirmation) ProxyTileStartPolicy.confirmSuccessfulStart(this)
-        acquireWakeLock()
         speedSampler.reset()
         currentFrontend = frontend
         _isRunning.value = true
@@ -522,7 +531,6 @@ class ProxyService : Service() {
             ProxyRuntimeState.update {
                 it.copy(serviceStatus = ProxyServiceStatus.ERROR)
             }
-            releaseWakeLock()
             stopForegroundServiceNotification()
         } else {
             updateNotification()
@@ -622,7 +630,9 @@ class ProxyService : Service() {
         _isRunning.value = false
         Thread.sleep(400)
         currentFrontend = frontend
-        val result = runCatching { frontend.start(config) }.getOrElse { error ->
+        val result = runCatching {
+            startupWakeLock.duringStartup { frontend.start(config) }
+        }.getOrElse { error ->
             LocalProxyFrontendStartResult(
                 state = LocalProxyFrontendState(frontend.type, LocalProxyFrontendStatus.FAILED),
                 errorCode = error.javaClass.simpleName,
@@ -655,11 +665,11 @@ class ProxyService : Service() {
     }
 
     private fun stopProxy() {
+        startupWakeLock.releaseCurrent()
         metricsJob?.cancel()
         metricsJob = null
         runCatching { stopNativeOnly() }
         PersistentLogStore.flushAsync()
-        releaseWakeLock()
         _isRunning.value = false
         ProxyRuntimeState.reset()
         stopForegroundServiceNotification()
@@ -669,27 +679,46 @@ class ProxyService : Service() {
     private fun startMetricsLoop() {
         metricsJob?.cancel()
         metricsJob = serviceScope.launch(Dispatchers.IO) {
-            val largeThresholdBytes = 10L * 1024L * 1024L
+            val polling = ProxyMetricsPolling()
+            val immediateDemand = MutableStateFlow(true)
+            val demandWatcher = launch {
+                combine(displayInteractive(), ProxyRuntimeState.metricsSubscriberCount) { interactive, subscribers ->
+                    interactive || subscribers > 0
+                }.collect { immediateDemand.value = it }
+            }
             var lastBytesUp: Long? = null
             var lastBytesDown: Long? = null
             var lastBytesAtMs: Long? = null
             while (isActive && _isRunning.value) {
-                delay(METRICS_POLL_INTERVAL_MS)
-                if (!_isRunning.value) {
-                    continue
-                }
+                polling.interval(immediateDemand.value).awaitSample(immediateDemand)
+                if (!isActive || !_isRunning.value) break
                 val runtime = readRuntimeMetrics(currentFrontend.type)
-                // Best-effort large transfer detection (aggregate bytes counters).
+                if (!isActive || !_isRunning.value) break
+                polling.observe(
+                    ProxyMetricsActivity(
+                        running = runtime.running,
+                        mode = runtime.mode,
+                        route = runtime.currentRouteKind,
+                        transport = runtime.transportType,
+                        generation = runtime.policyGeneration,
+                        activeConnections = runtime.activeConnections,
+                        totalConnections = runtime.totalConnections,
+                        bytesUp = runtime.bytesUp,
+                        bytesDown = runtime.bytesDown,
+                        lastError = runtime.lastError,
+                    ),
+                )
+                // Use real elapsed time across sleep and sampling changes for both signals.
+                val now = SystemClock.elapsedRealtime()
                 runCatching {
-                    val now = System.currentTimeMillis()
                     val prevUp = lastBytesUp
                     val prevDown = lastBytesDown
                     val prevAt = lastBytesAtMs
                     if (prevUp != null && prevDown != null && prevAt != null) {
-                        val dt = (now - prevAt).coerceAtLeast(1L)
+                        val dt = now - prevAt
                         val upDelta = (runtime.bytesUp - prevUp).coerceAtLeast(0L)
                         val downDelta = (runtime.bytesDown - prevDown).coerceAtLeast(0L)
-                        if (upDelta >= largeThresholdBytes) {
+                        if (isMetricsTransferBurst(upDelta, dt)) {
                             AppLogger.i(
                                 context = this@ProxyService,
                                 category = AppLogCategory.TG,
@@ -700,7 +729,7 @@ class ProxyService : Service() {
                                 ),
                             )
                         }
-                        if (downDelta >= largeThresholdBytes) {
+                        if (isMetricsTransferBurst(downDelta, dt)) {
                             AppLogger.i(
                                 context = this@ProxyService,
                                 category = AppLogCategory.TG,
@@ -716,7 +745,7 @@ class ProxyService : Service() {
                     lastBytesDown = runtime.bytesDown
                     lastBytesAtMs = now
                 }
-                val (downBps, upBps) = speedSampler.sample(runtime)
+                val (downBps, upBps) = speedSampler.sample(runtime, nowMs = now)
                 val previousRoute = ProxyRuntimeState.uiMetrics.value.runtime.currentRouteKind
                 val confirmedRouteChanged = runtime.currentRouteKind.isNotBlank() &&
                     runtime.currentRouteKind != previousRoute
@@ -737,6 +766,31 @@ class ProxyService : Service() {
                     updateNotification(force = confirmedRouteChanged)
                 }
             }
+            demandWatcher.cancel()
+        }
+    }
+
+    /** The receiver exists only for a running metrics loop; registration failures keep fast sampling. */
+    private fun displayInteractive(): Flow<Boolean> = callbackFlow {
+        val power = getSystemService(PowerManager::class.java)
+        fun publish() {
+            trySend(runCatching { power?.isInteractive ?: true }.getOrDefault(true))
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_SCREEN_OFF) publish()
+            }
+        }
+        val registered = runCatching {
+            ContextCompat.registerReceiver(
+                this@ProxyService, receiver,
+                IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) },
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.isSuccess
+        if (registered) publish() else trySend(true)
+        awaitClose {
+            if (registered) runCatching { unregisterReceiver(receiver) }
         }
     }
 
@@ -997,31 +1051,18 @@ class ProxyService : Service() {
         )
     }
 
-    @Synchronized
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = powerManager.newWakeLock(
-            PowerManager.PARTIAL_WAKE_LOCK,
-            "TgWsProxy::ServiceWakeLock",
-        )
-        wakeLock?.acquire()
-    }
-
-    @Synchronized
-    private fun releaseWakeLock() {
-        try {
-            wakeLock?.let {
-                if (it.isHeld) {
-                    it.release()
-                }
-            }
-        } catch (_: Exception) {
+    private fun createStartupWakeLockHandle(): ProxyStartupWakeLock.Handle? {
+        val powerManager = getSystemService(PowerManager::class.java) ?: return null
+        val wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TgWsProxy::ServiceWakeLock")
+        wakeLock.setReferenceCounted(false)
+        return object : ProxyStartupWakeLock.Handle {
+            override fun acquire(timeoutMs: Long) = wakeLock.acquire(timeoutMs)
+            override fun release() = wakeLock.release()
         }
-        wakeLock = null
     }
 
     override fun onDestroy() {
+        startupWakeLock.close()
         networkChangeMonitor.stop()
         networkRecoveryGeneration.incrementAndGet()
         metricsJob?.cancel()
@@ -1030,7 +1071,6 @@ class ProxyService : Service() {
         }
         _isRunning.value = false
         ProxyRuntimeState.reset()
-        releaseWakeLock()
         ProxyQuickSettingsTileService.requestRefresh(this)
         commandDispatcher.close()
         PersistentLogStore.flushAsync()
