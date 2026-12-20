@@ -6,7 +6,7 @@
 
 **Интерфейс и документация**
 
-- Обновлены иконка, главный экран, навигация, настройки, подсказки, первый запуск и сведения о приложении. Статус соединения не сдвигает нижние кнопки «Включить» и «Применить в Telegram».
+- Обновлены иконка, главный экран, навигация, настройки, подсказки, первый запуск и сведения о приложении. Статус соединения не сдвигает нижние кнопки «Включить» и «Применить в Telegram». В уведомлениях прокси и загрузки обновлений используется новый белый знак.
 - Переработаны экраны маршрутов, Cloudflare, Worker, WARP, диагностики и журнала. В настройках приложения выделены разделы «Внешний вид», «Уведомления» и «Автозапуск». Профиль WARP можно выбрать вручную; если выбор не сохранён, используется первый сохранённый профиль.
 - Обновлены русский и английский README. В галерею добавлены 11 снимков нового интерфейса.
 
@@ -39,7 +39,7 @@
 
 **Interface and documentation**
 
-- Redesigned the launcher icon, Home, navigation, settings, tips, onboarding, and About. Connection status no longer moves the Start and Apply in Telegram buttons at the bottom of Home.
+- Redesigned the launcher icon, Home, navigation, settings, tips, onboarding, and About. Connection status no longer moves the Start and Apply in Telegram buttons at the bottom of Home. Proxy and update download notifications use the new white icon.
 - Reworked routes, Cloudflare, Worker, WARP, diagnostics, and logs. App settings now have Appearance, Notifications, and Autostart sections. You can select a WARP profile, and the app uses the first saved profile when no selection has been saved.
 - Updated the Russian and English READMEs with 11 screenshots of the new interface.
 
