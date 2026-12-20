@@ -2,9 +2,25 @@
 
 All notable user-facing changes are listed here. Detailed notes for older releases: [docs/releases/](docs/releases/).
 
-## Unreleased
+## 1.11.11 (unreleased)
 
-- Android может восстановить запущенный foreground service после системного завершения процесса; при восстановлении конфигурация маршрутов строится для текущей сети. Явная остановка не запрашивает автоматический перезапуск. Повторный запуск больше не захватывает дополнительный WakeLock, а переподключение SOCKS5 восстанавливает опрос метрик.
+[Заметки RU](docs/releases/v1.11.11.md) · [English notes](docs/releases/v1.11.11_EN.md)
+
+### Изменения
+
+- Обновлены интерфейс и иконка Android. Статус подключения виден на главном экране, а основные кнопки закреплены снизу. Настройки, маршруты, WARP, диагностика и журнал переразложены. [Галерея](docs/assets/screenshots/README.md)
+- Android может восстановить ранее запущенный прокси после системного завершения процесса. При смене сети сервис обновляет конфигурацию. После явной остановки прокси не должен запускаться сам.
+- При погашенном экране и простое приложение реже собирает метрики. Блокировка бодрствования нужна только на время запуска. Снижение разряда и работа Telegram после длительного простоя пока не подтверждены.
+- Исправлены быстрый перезапуск SOCKS5, ожидание соединения после закрытия локального клиента MTProto и лишние фоновые попытки Worker. Обновлятор сохраняет предыдущий проверенный APK при сбое новой загрузки.
+- Добавлены сборки x86 и x86_64, исправлена упаковка нативных библиотек для страниц 16 КиБ, расширена проверка настроек AmneziaWG 3.1. Приёмка на реальных устройствах с Android 17 ещё нужна.
+
+### Changes
+
+- Redesigned the Android interface and launcher icon. Connection status is visible on Home and the main buttons stay at the bottom. Settings, routes, WARP, diagnostics and logs have been reorganized. [Gallery](docs/assets/screenshots/README.md)
+- Android can restore a previously running proxy after the system ends its process. The service refreshes its configuration when the network changes. An explicit stop should leave the proxy stopped.
+- The app polls metrics less often when the screen is off and the proxy is idle. The wake lock is limited to startup. Battery drain and Telegram after a long idle period have not been verified.
+- Fixed rapid SOCKS5 restart, pending connections after a local MTProto client closes, and unnecessary Worker pool retries. The updater keeps a previously verified APK when a new download fails.
+- Added x86 and x86_64 builds, fixed native library packaging for 16 KiB pages, and extended AmneziaWG 3.1 configuration validation. Physical Android 17 acceptance is still pending.
 
 ## 1.11.10 — подготовка релиза
 

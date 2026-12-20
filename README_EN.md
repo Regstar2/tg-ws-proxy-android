@@ -33,7 +33,9 @@ TgWsProxy does not create a system VPN or automatically route traffic from other
 ## Project status
 
 **Latest published release:** [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)  
-**Source version:** 1.11.10 (`versionCode 66`). [Version notes](docs/releases/v1.11.10_EN.md). The published release and this branch may differ.
+**Source version:** 1.11.11 (`versionCode 67`). [Version notes](docs/releases/v1.11.11_EN.md).
+
+**Status:** v1.11.11 is being prepared and has not been published. [Release checklist](docs/releases/RELEASE_CHECKLIST.md).
 
 **Android application ID:** `io.github.regstar2.tgwsproxy`. The app installs alongside the original `com.amurcanov.tgwsproxy` package; settings and data are not migrated automatically. Both local proxies cannot listen on the same port simultaneously.
 
@@ -331,7 +333,7 @@ For in-place device testing over an official installation, use the **original re
 .\scripts\build-signed-worker-smoke.ps1 -Install
 ```
 
-This is a release-signed **Debug** build (versionCode 66), not a public Release APK. Never uninstall to bypass a signature mismatch.
+This is a release-signed **Debug** build (versionCode 67), not a public Release APK. Never uninstall to bypass a signature mismatch.
 
 Build the final signed release only when the local keystore is configured:
 

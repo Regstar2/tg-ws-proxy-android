@@ -252,7 +252,7 @@ Invoke-CheckedCommand -Label 'Release asset manifest compatibility (Windows Powe
 & $releaseManifestTest
 
 Write-Host "`n==> Audit release metadata, localization and tracked private files"
-& $releaseAudit -ExpectedVersion '1.11.10' -ExpectedVersionCode 66
+& $releaseAudit -ExpectedVersion '1.11.11' -ExpectedVersionCode 67
 if ($LASTEXITCODE -ne 0) {
     throw "Release audit failed with exit code $LASTEXITCODE."
 }
@@ -264,12 +264,12 @@ Invoke-CheckedCommand `
         '-NoProfile',
         '-ExecutionPolicy', 'Bypass',
         '-File', $releaseAudit,
-        '-ExpectedVersion', '1.11.10',
-        '-ExpectedVersionCode', '66'
+        '-ExpectedVersion', '1.11.11',
+        '-ExpectedVersionCode', '67'
     )
 
 Write-Host "`n==> Validate release-script metadata preflight"
-& $releaseScript -Version 'v1.11.10' -PreflightOnly
+& $releaseScript -Version 'v1.11.11' -PreflightOnly
 if ($LASTEXITCODE -ne 0) {
     throw "Release-script preflight failed with exit code $LASTEXITCODE."
 }

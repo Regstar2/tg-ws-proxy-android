@@ -1,32 +1,26 @@
-# Release workflow — v1.11.10
+# Подготовка и публикация релиза TgWsProxy Android
 
-**PREPARATION: tag не создан.** Последний опубликованный релиз — [v1.11.9](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.9).
+Текущая цель — [v1.11.11](v1.11.11.md). Опубликован [v1.11.10](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.10). В исходниках кандидата выставлены versionName 1.11.11 и versionCode 67. Версия в исходниках и заметках не означает, что APK подписан, проверен или опубликован.
 
-## Метаданные
+## До публикации
 
-- versionName 1.11.10, versionCode 66, tag v1.11.10, package io.github.regstar2.tgwsproxy.
-- Android 8.0+, minSdk 26 / targetSdk 35, ABI armeabi-v7a, arm64-v8a, Universal.
-- Ожидаются три APK и три .sha256: всего шесть файлов. [RU notes](v1.11.10.md) · [EN](v1.11.10_EN.md) · [GitHub text](RELEASE_NOTES_v1.11.10.md) · [GO/NO-GO](RELEASE_CHECKLIST.md).
+1. Установить согласованные метаданные в Gradle, README, CHANGELOG и `docs/releases/RELEASE_NOTES_v<version>.md`. В тексте релиза должны быть строки `versionName` и `versionCode` со значениями из сборки.
+2. Запустить обязательные проверки финального коммита и [пройти приёмку на устройствах](RELEASE_CHECKLIST.md).
+3. Проверить APK с действующим ключом приложения: совместимость обновления, SHA-256, ABI, ELF, ZIP-выравнивание на 16 КиБ и сертификаты. Скрипт проверяет пять вариантов: ARMv7, ARM64, x86, x86_64 и Universal.
+4. Переходить к тегу только после отдельного решения о выпуске. Не переносить уже опубликованные теги на другой коммит.
 
-## До создания тега
+## Проверка метаданных
 
-1. Пройти Windows CI, Go race, Kotlin unit/lint, ABI audit и ревью diff на финальном commit.
-2. Выполнить release metadata preflight (см. команды ниже).
-3. С исходным signing certificate собрать и проверить три подписанных APK, SHA-256, package, version и ELF/JNA.
-4. Проверить Android CA roots, WSS/443 для CF DC2/DC4, Direct WS и оба Worker-транспорта; проверить отказ на некорректном сертификате controlled fixture.
-5. Проверить новый default WS/80 и сохраняющийся false/WSS/443 после обновления и перезапуска, а также переключение только при остановленном прокси. Документировать отсутствие TLS-аутентификации WS/80.
-6. Проверить обновление поверх v1.11.9 без удаления данных, MTProto notification reconnect, копирование Telegram-ссылок и сообщения/медиа на Wi-Fi/mobile.
-7. После GO создать один аннотированный тег v1.11.10 на проверенном main SHA. Не перезаписывать существующие теги и не использовать force push.
-
-## После создания тега
-
-`.github/workflows/release.yml` запускает exact-tag source CI на GitHub-hosted Windows, затем trusted release build на Windows runner. Скачайте опубликованные три APK и три checksum, проверьте SHA-256, сертификаты и версии. До этого релиз не объявляется опубликованным.
-
-## Команды
+Команды только сверяют файлы и версию; они не собирают APK и не публикуют релиз. Значения берутся из текущих исходников.
 
 ```powershell
-.\scripts\audit-release.ps1 -ExpectedVersion 1.11.10 -ExpectedVersionCode 66
-.\scripts\release.ps1 -Version v1.11.10 -PreflightOnly
-# Только при наличии исходного release-signing.env:
-.\scripts\release.ps1 -Version v1.11.10
+$gradle = Get-Content app/build.gradle.kts -Raw
+$versionName = [regex]::Match($gradle, 'releaseVersionName\s*=\s*"([^"]+)"').Groups[1].Value
+$versionCode = [int][regex]::Match($gradle, 'releaseVersionCode\s*=\s*(\d+)').Groups[1].Value
+.\scripts\audit-release.ps1 -ExpectedVersion $versionName -ExpectedVersionCode $versionCode
+.\scripts\release.ps1 -Version "v$versionName" -PreflightOnly
 ```
+
+## После решения о выпуске
+
+Workflow `.github/workflows/release.yml` сначала проверяет точный тег на GitHub-hosted Windows, затем подписывает сборки на доверенном Windows runner. Описание берётся из файла заметок, соответствующего тегу. Ожидается десять файлов: пять Release APK и пять SHA-256. После публикации проверить скачанные файлы и их подписи, затем обновить индекс релизов. Не объявлять новый релиз опубликованным по результатам одного Debug CI.
