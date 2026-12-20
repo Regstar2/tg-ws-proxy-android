@@ -33,7 +33,7 @@ TgWsProxy does not create a system VPN or automatically route traffic from other
 ## Project status
 
 **Latest published release:** [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)  
-Source version: 1.11.10 (`versionCode 66`). [Version notes](docs/releases/v1.11.10_EN.md). The published release and this branch may differ.
+**Source version:** 1.11.10 (`versionCode 66`). [Version notes](docs/releases/v1.11.10_EN.md). The published release and this branch may differ.
 
 **Android application ID:** `io.github.regstar2.tgwsproxy`. The app installs alongside the original `com.amurcanov.tgwsproxy` package; settings and data are not migrated automatically. Both local proxies cannot listen on the same port simultaneously.
 
