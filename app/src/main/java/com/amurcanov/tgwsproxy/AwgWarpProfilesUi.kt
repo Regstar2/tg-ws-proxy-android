@@ -1,9 +1,25 @@
 package com.amurcanov.tgwsproxy
 
+import androidx.compose.ui.semantics.Role
+import com.amurcanov.tgwsproxy.ui.theme.regstarTouchTarget
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,22 +27,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,9 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -49,56 +72,29 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun AwgWarpOverviewCard(
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun awgOverviewSummary(): String {
     val context = LocalContext.current
     val manager = remember(context) { AwgWarpProfileManager(context) }
-    val profiles = remember { manager.listProfiles() }
+    val profiles = remember(manager) { manager.listProfiles() }
     val selected = profiles.firstOrNull { it.selected }
-    val state = selected?.metadata?.health ?: AwgWarpProfileHealth.NOT_CHECKED
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        ),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                stringResource(R.string.awg_warp_profiles_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            AwgMetricLine(
-                stringResource(R.string.awg_warp_selected_profile),
-                selected?.metadata?.name ?: stringResource(R.string.awg_warp_not_selected),
-            )
-            AwgMetricLine(stringResource(R.string.awg_warp_profiles_count), profiles.size.toString())
-            AwgMetricLine(
-                stringResource(R.string.awg_warp_state),
-                if (selected == null) stringResource(R.string.awg_warp_not_configured) else awgHealthLabel(state),
-            )
-            TextButton(onClick = onOpen) {
-                Text(
-                    if (profiles.isEmpty()) stringResource(R.string.awg_warp_setup)
-                    else stringResource(R.string.awg_warp_manage_profiles),
-                )
-            }
-        }
+    return if (profiles.isEmpty()) {
+        stringResource(R.string.awg_warp_not_configured)
+    } else {
+        val status = selected?.let { awgHealthLabel(it.metadata.health) } ?: stringResource(R.string.awg_warp_not_selected)
+        stringResource(R.string.cf_hub_warp_summary, profiles.size, status)
     }
 }
 
+internal data class AwgWarpProfilesUiState(
+    val profiles: List<AwgWarpProfileSummary>,
+    val importBusy: Boolean,
+    val message: String?,
+    val onImport: () -> Unit,
+    val onSelect: (String) -> Unit,
+)
+
 @Composable
-fun AwgWarpProfilesPage(
-    isProxyRunning: Boolean,
-    onCreate: () -> Unit,
-    onOpenDetails: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun rememberAwgWarpProfilesUiState(isProxyRunning: Boolean): AwgWarpProfilesUiState {
     val context = LocalContext.current
     val manager = remember(context) { AwgWarpProfileManager(context) }
     val scope = rememberCoroutineScope()
@@ -132,70 +128,53 @@ fun AwgWarpProfilesPage(
         }
     }
 
+    return AwgWarpProfilesUiState(
+        profiles = profiles,
+        importBusy = importBusy,
+        message = message,
+        onImport = { if (!isProxyRunning && !importBusy) importLauncher.launch(arrayOf("*/*")) },
+        onSelect = { id ->
+            if (!isProxyRunning && !importBusy) {
+                message = manager.selectProfile(id).exceptionOrNull()?.let {
+                    context.getString(R.string.awg_warp_select_failed, supportSafeError(it))
+                }
+                refresh()
+            }
+        },
+    )
+}
+
+@Composable
+internal fun AwgWarpProfilesPage(
+    state: AwgWarpProfilesUiState,
+    isProxyRunning: Boolean,
+    onOpenDetails: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val g = RegstarUiTokens.geometry
     Column(modifier = modifier.fillMaxWidth()) {
         if (isProxyRunning) {
             Text(
                 stringResource(R.string.awg_warp_action_locked),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(bottom = 12.dp),
+                modifier = Modifier.padding(bottom = g.md),
             )
         }
 
-        val selected = profiles.firstOrNull { it.selected }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            ),
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    stringResource(R.string.awg_warp_selected_profile),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                AwgMetricLine(
-                    stringResource(R.string.awg_warp_selected_profile),
-                    selected?.metadata?.name ?: stringResource(R.string.awg_warp_not_selected),
-                )
-                AwgMetricLine(
-                    stringResource(R.string.awg_warp_state),
-                    selected?.let { awgHealthLabel(it.metadata.health) }
-                        ?: stringResource(R.string.awg_warp_not_configured),
-                )
-            }
+        val selected = state.profiles.firstOrNull { it.selected }
+        if (selected != null) {
+            RouteCompactMetric(stringResource(R.string.awg_warp_state), awgHealthLabel(selected.metadata.health))
+            Spacer(Modifier.height(g.sm))
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        WarpProvisioningWorkersCard(
-            isProxyRunning = isProxyRunning,
+        AwgWarpProfilePicker(
+            profiles = state.profiles.map { AwgWarpProfileChoice(it.metadata.id, it.metadata.name) },
+            selectedId = selected?.metadata?.id,
+            canEdit = !isProxyRunning && !state.importBusy,
+            onSelect = state.onSelect,
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = onCreate,
-            enabled = !isProxyRunning,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(12.dp),
-        ) {
-            Text(stringResource(R.string.awg_warp_create_profile))
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = { importLauncher.launch(arrayOf("*/*")) },
-            enabled = !isProxyRunning && !importBusy,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(12.dp),
-        ) {
-            if (importBusy) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(modifier = Modifier.size(8.dp))
-            }
-            Text(stringResource(R.string.awg_warp_import_profile))
-        }
-        message?.let {
+
+        state.message?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,
@@ -208,18 +187,167 @@ fun AwgWarpProfilesPage(
             stringResource(R.string.awg_warp_saved_profiles),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 18.dp, bottom = 8.dp),
+            modifier = Modifier.padding(top = RegstarUiTokens.geometry.lg, bottom = RegstarUiTokens.geometry.sm).semantics { heading() },
         )
-        if (profiles.isEmpty()) {
-            Text(
-                stringResource(R.string.awg_warp_no_profiles),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (state.profiles.isEmpty()) {
+            RouteDetailNotice(stringResource(R.string.awg_warp_no_profiles))
         } else {
-            profiles.forEach { profile ->
-                AwgProfileRow(profile = profile, onClick = { onOpenDetails(profile.metadata.id) })
-                Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(g.xs)) {
+                state.profiles.forEach { profile ->
+                    AwgProfileRow(profile = profile, onClick = { onOpenDetails(profile.metadata.id) })
+                }
+            }
+        }
+        Spacer(Modifier.height(g.sectionGap))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            stringResource(R.string.awg_warp_registration_section_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = g.lg, bottom = g.sm).semantics { heading() },
+        )
+        WarpProvisioningWorkersCard(isProxyRunning = isProxyRunning)
+    }
+}
+
+/** The picker accepts profile names and IDs only, never configuration or secret fields. */
+internal data class AwgWarpProfileChoice(val id: String, val name: String)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AwgWarpProfilePicker(
+    profiles: List<AwgWarpProfileChoice>,
+    selectedId: String?,
+    canEdit: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val enabled = canEdit && profiles.isNotEmpty()
+    val selected = profiles.firstOrNull { it.id == selectedId }
+    var expanded by remember(enabled) { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded && enabled,
+        onExpandedChange = { if (enabled) expanded = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = selected?.name ?: stringResource(R.string.awg_warp_not_selected),
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            enabled = enabled,
+            label = { Text(stringResource(R.string.awg_warp_active_profile_picker)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
+            shape = RegstarUiTokens.geometry.buttonShape,
+            modifier = Modifier.menuAnchor()
+                .fillMaxWidth()
+                .heightIn(min = RegstarUiTokens.geometry.minInputHeight)
+                .testTag("warp.profile.picker"),
+        )
+        SettingsPopupShape {
+            ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+                profiles.forEach { profile ->
+                    val current = profile.id == selectedId
+                    SettingsMenuChoice(label = profile.name, current = current) {
+                        expanded = false
+                        if (!current) onSelect(profile.id)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The root Scaffold measures both actions outside the scrolling settings body. */
+@Composable
+internal fun AwgWarpCreateProfileActions(
+    isProxyRunning: Boolean,
+    importBusy: Boolean,
+    onImport: () -> Unit,
+    onCreate: () -> Unit,
+) {
+    val g = RegstarUiTokens.geometry
+    val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = RegstarUiTokens.type.tab
+    val importLabel = stringResource(R.string.awg_warp_import_profile)
+    val createLabel = stringResource(R.string.awg_warp_create_profile)
+    val labels = listOf(importLabel, createLabel)
+    val canImport = !isProxyRunning && !importBusy
+
+    Surface(color = colors.background, contentColor = colors.onBackground) {
+        Column(
+            modifier = Modifier.fillMaxWidth().windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+            ).imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            HorizontalDivider(color = colors.outlineVariant)
+            BoxWithConstraints(
+                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                    .padding(horizontal = g.lg, vertical = g.md),
+            ) {
+                val horizontalPadding = with(density) { g.lg.roundToPx() }
+                val gap = with(density) { g.sm.roundToPx() }
+                val progressSpace = if (importBusy) with(density) { (18.dp + g.sm).roundToPx() } else 0
+                val half = (constraints.maxWidth - gap).coerceAtLeast(0) / 2
+                val minimumColumn = with(density) { (g.space64 * 2 + g.lg).roundToPx() }
+                val row = constraints.hasBoundedWidth && density.fontScale < 1.3f && half >= minimumColumn &&
+                    labels.withIndex().all { (index, label) ->
+                        val labelWidth = measurer.measure(label, style = style, softWrap = false).size.width
+                        labelWidth + 2 * horizontalPadding + 1 + (if (index == 0) progressSpace else 0) <= half
+                    }
+                val width = if (row) half else constraints.maxWidth
+                val labelHeight = labels.withIndex().maxOf { (index, label) ->
+                    val padding = 2 * horizontalPadding + if (index == 0) progressSpace else 0
+                    val textConstraints = if (constraints.hasBoundedWidth) {
+                        Constraints(maxWidth = (width - padding).coerceAtLeast(0))
+                    } else {
+                        Constraints()
+                    }
+                    measurer.measure(label, style = style, constraints = textConstraints).size.height
+                }
+                val height = maxOf(56.dp, with(density) { labelHeight.toDp() } + g.sm * 2)
+                val padding = PaddingValues(horizontal = g.lg, vertical = g.sm)
+                val importButton: @Composable (Modifier) -> Unit = { modifier ->
+                    OutlinedButton(
+                        onClick = onImport,
+                        enabled = canImport,
+                        border = BorderStroke(g.stroke, if (canImport) colors.outline else colors.outlineVariant),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+                        contentPadding = padding,
+                        shape = g.buttonShape,
+                        modifier = modifier.heightIn(min = height),
+                    ) {
+                        if (importBusy) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.size(g.sm))
+                        }
+                        Text(importLabel, style = style, textAlign = TextAlign.Center)
+                    }
+                }
+                val createButton: @Composable (Modifier) -> Unit = { modifier ->
+                    Button(
+                        onClick = onCreate,
+                        enabled = !isProxyRunning,
+                        contentPadding = padding,
+                        shape = g.buttonShape,
+                        modifier = modifier.heightIn(min = height),
+                    ) {
+                        Text(createLabel, style = style, textAlign = TextAlign.Center)
+                    }
+                }
+                if (row) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(g.sm)) {
+                        importButton(Modifier.weight(1f))
+                        createButton(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(g.sm)) {
+                        importButton(Modifier.fillMaxWidth())
+                        createButton(Modifier.fillMaxWidth())
+                    }
+                }
             }
         }
     }
@@ -239,6 +367,7 @@ fun AwgWarpCreateProfilePage(
     var job by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var createdId by remember { mutableStateOf<String?>(null) }
+    var createdIsSelected by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose { job?.cancel() }
@@ -252,7 +381,9 @@ fun AwgWarpCreateProfilePage(
             try {
                 val result = manager.provisionProfile(profileName) { stage = it }
                 if (result.isSuccess) {
-                    createdId = result.getOrThrow().id
+                    val id = result.getOrThrow().id
+                    createdIsSelected = manager.selectedProfileId() == id
+                    createdId = id
                     stage = null
                 } else {
                     error = context.getString(
@@ -270,12 +401,12 @@ fun AwgWarpCreateProfilePage(
     Column(modifier = modifier.fillMaxWidth()) {
         Card(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RegstarUiTokens.geometry.shapes.large,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                containerColor = MaterialTheme.colorScheme.surface,
             ),
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
                 Text(
                     stringResource(R.string.awg_warp_provider_consumer),
                     style = MaterialTheme.typography.titleSmall,
@@ -285,11 +416,12 @@ fun AwgWarpCreateProfilePage(
                     stringResource(R.string.awg_warp_provider_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
                 )
             }
         }
         OutlinedTextField(
+            shape = RegstarUiTokens.geometry.buttonShape,
             value = profileName,
             onValueChange = { profileName = it.take(64) },
             label = { Text(stringResource(R.string.awg_warp_profile_name)) },
@@ -308,8 +440,8 @@ fun AwgWarpCreateProfilePage(
             Button(
                 onClick = ::start,
                 enabled = !isProxyRunning && profileName.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
+                shape = RegstarUiTokens.geometry.buttonShape,
             ) {
                 Text(stringResource(R.string.awg_warp_create_automatically))
             }
@@ -318,12 +450,12 @@ fun AwgWarpCreateProfilePage(
         if (stage != null) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RegstarUiTokens.geometry.shapes.large,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    containerColor = MaterialTheme.colorScheme.surface,
                 ),
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
                     WarpProvisioningStage.entries.forEach { item ->
                         val currentIndex = WarpProvisioningStage.entries.indexOf(stage)
                         val itemIndex = WarpProvisioningStage.entries.indexOf(item)
@@ -353,8 +485,9 @@ fun AwgWarpCreateProfilePage(
                         }
                     }
                     TextButton(
+                        shape = RegstarUiTokens.geometry.buttonShape,
                         onClick = { job?.cancel() },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
                     ) {
                         Text(stringResource(R.string.awg_warp_cancel))
                     }
@@ -363,41 +496,53 @@ fun AwgWarpCreateProfilePage(
         }
 
         error?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 10.dp),
+            RouteDetailNotice(
+                it, modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
+                error = true, announce = true,
             )
         }
 
         createdId?.let { id ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RegstarUiTokens.geometry.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                 ),
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
                     Text(
                         stringResource(R.string.awg_warp_profile_created),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    FilledTonalButton(
-                        onClick = {
-                            manager.selectProfile(id)
-                            onCreated(id)
-                        },
-                        enabled = !isProxyRunning,
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                    ) {
-                        Text(stringResource(R.string.awg_warp_use_profile))
+                    if (createdIsSelected) {
+                        Text(
+                            stringResource(R.string.awg_warp_selected_badge),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
+                        )
+                    } else {
+                        FilledTonalButton(
+                            shape = RegstarUiTokens.geometry.buttonShape,
+                            onClick = {
+                                manager.selectProfile(id).fold(
+                                    onSuccess = { onCreated(id) },
+                                    onFailure = {
+                                        error = context.getString(R.string.awg_warp_select_failed, supportSafeError(it))
+                                    },
+                                )
+                            },
+                            enabled = !isProxyRunning,
+                            modifier = Modifier.fillMaxWidth().padding(top = RegstarUiTokens.geometry.sm).regstarTouchTarget(),
+                        ) {
+                            Text(stringResource(R.string.awg_warp_use_profile))
+                        }
                     }
                     TextButton(
+                        shape = RegstarUiTokens.geometry.buttonShape,
                         onClick = { onCreated(id) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
                     ) {
                         Text(stringResource(R.string.awg_warp_open_details))
                     }
@@ -432,20 +577,17 @@ fun AwgWarpProfileDetailsPage(
     val profile = summary
     val config = details
     if (profile == null || config == null) {
-        Text(
-            stringResource(R.string.awg_warp_status_config_error),
-            color = MaterialTheme.colorScheme.error,
-        )
+        RouteDetailNotice(stringResource(R.string.awg_warp_status_config_error), error = true)
         return
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        RouteDetailDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text(stringResource(R.string.awg_warp_delete_confirm_title)) },
+            title = { Text(stringResource(R.string.awg_warp_delete_confirm_title), style = MaterialTheme.typography.titleLarge) },
             text = { Text(stringResource(R.string.awg_warp_delete_confirm_text)) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = {
                     showDeleteConfirm = false
                     val result = manager.deleteProfile(profileId)
                     if (result.isSuccess) onDeleted()
@@ -458,7 +600,7 @@ fun AwgWarpProfileDetailsPage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = { showDeleteConfirm = false }) {
                     Text(stringResource(R.string.awg_warp_cancel))
                 }
             },
@@ -476,48 +618,40 @@ fun AwgWarpProfileDetailsPage(
         }
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RegstarUiTokens.geometry.shapes.large,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                containerColor = MaterialTheme.colorScheme.surface,
             ),
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
+                Text(
+                    profile.metadata.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (profile.selected) {
                     Text(
-                        profile.metadata.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
+                        stringResource(R.string.awg_warp_selected_badge),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
-                    if (profile.selected) {
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    stringResource(R.string.awg_warp_selected_badge),
-                                    maxLines = 1,
-                                )
-                            },
-                        )
-                    }
                 }
-                AwgMetricLine(stringResource(R.string.awg_warp_source), awgSourceLabel(profile.metadata.source))
-                AwgMetricLine(stringResource(R.string.awg_warp_state), awgHealthLabel(profile.metadata.health))
-                AwgMetricLine(
+                RouteCompactMetric(stringResource(R.string.awg_warp_source), awgSourceLabel(profile.metadata.source))
+                RouteCompactMetric(stringResource(R.string.awg_warp_state), awgHealthLabel(profile.metadata.health))
+                RouteCompactMetric(
                     stringResource(R.string.awg_warp_created),
                     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                         .format(Date(profile.metadata.createdAtMs)),
                 )
                 profile.metadata.lastCheckedAtMs?.let {
-                    AwgMetricLine(
+                    RouteCompactMetric(
                         stringResource(R.string.awg_warp_last_checked_never),
                         DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)),
                     )
                 }
                 FilledTonalButton(
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     onClick = {
                         val result = manager.selectProfile(profileId)
                         message = result.exceptionOrNull()?.let {
@@ -526,15 +660,15 @@ fun AwgWarpProfileDetailsPage(
                         refresh()
                     },
                     enabled = !isProxyRunning && !checking && !profile.selected,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).regstarTouchTarget(),
                 ) {
                     Text(
                         if (profile.selected) stringResource(R.string.awg_warp_selected_badge)
                         else stringResource(R.string.awg_warp_use_profile),
-                        maxLines = 1,
                     )
                 }
                 OutlinedButton(
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     onClick = {
                         checking = true
                         message = null
@@ -548,7 +682,7 @@ fun AwgWarpProfileDetailsPage(
                         }
                     },
                     enabled = !isProxyRunning && !checking,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = RegstarUiTokens.geometry.sm).regstarTouchTarget(),
                 ) {
                     if (checking) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -563,7 +697,7 @@ fun AwgWarpProfileDetailsPage(
                         revealSecret = false
                         refresh()
                     },
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
                 )
             }
         }
@@ -571,26 +705,23 @@ fun AwgWarpProfileDetailsPage(
         AwgDetailsSection(stringResource(R.string.awg_warp_interface_title)) {
             val ipv4 = config.addresses.firstOrNull { !it.contains(':') }
             val ipv6 = config.addresses.firstOrNull { it.contains(':') }
-            AwgMetricLine(stringResource(R.string.awg_warp_address_ipv4), ipv4 ?: stringResource(R.string.awg_warp_value_unset))
-            AwgMetricLine(stringResource(R.string.awg_warp_address_ipv6), ipv6 ?: stringResource(R.string.awg_warp_value_unset))
-            AwgMetricLine(stringResource(R.string.awg_warp_mtu), config.mtu.toString())
+            RouteCompactMetric(stringResource(R.string.awg_warp_address_ipv4), ipv4 ?: stringResource(R.string.awg_warp_value_unset))
+            RouteCompactMetric(stringResource(R.string.awg_warp_address_ipv6), ipv6 ?: stringResource(R.string.awg_warp_value_unset))
+            RouteCompactMetric(stringResource(R.string.awg_warp_mtu), config.mtu.toString())
             profile.metadata.localPublicKey?.let {
-                AwgMetricLine(stringResource(R.string.awg_warp_public_key), it)
+                RouteCompactMetric(stringResource(R.string.awg_warp_public_key), it)
             }
-            Text(
-                stringResource(R.string.awg_warp_awg_parameters),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-            )
-            listOf("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4", "I1", "I2", "I3", "I4", "I5")
-                .forEach { key -> AwgMetricLine(key, config.deviceOptions[key] ?: stringResource(R.string.awg_warp_value_unset)) }
+            RoutePanelDisclosure(stringResource(R.string.awg_warp_awg_parameters)) {
+                listOf("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4", "I1", "I2", "I3", "I4", "I5")
+                    .forEach { key -> RouteCompactMetric(key, config.deviceOptions[key] ?: stringResource(R.string.awg_warp_value_unset)) }
+            }
         }
 
         AwgDetailsSection(stringResource(R.string.awg_warp_peer_title)) {
-            AwgMetricLine(stringResource(R.string.awg_warp_endpoint), config.peer.endpoint)
-            AwgMetricLine(stringResource(R.string.awg_warp_public_key), config.peer.publicKey)
-            AwgMetricLine(stringResource(R.string.awg_warp_allowed_ips), config.peer.allowedIps.joinToString(", "))
-            AwgMetricLine(
+            RouteCompactMetric(stringResource(R.string.awg_warp_endpoint), config.peer.endpoint)
+            RouteCompactMetric(stringResource(R.string.awg_warp_public_key), config.peer.publicKey)
+            RouteCompactMetric(stringResource(R.string.awg_warp_allowed_ips), config.peer.allowedIps.joinToString(", "))
+            RouteCompactMetric(
                 stringResource(R.string.awg_warp_keepalive),
                 config.peer.persistentKeepalive?.toString() ?: stringResource(R.string.awg_warp_value_unset),
             )
@@ -601,18 +732,22 @@ fun AwgWarpProfileDetailsPage(
                 stringResource(R.string.awg_warp_private_key),
                 style = MaterialTheme.typography.labelLarge,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                Modifier.fillMaxWidth().padding(top = RegstarUiTokens.geometry.sm),
+                verticalArrangement = Arrangement.spacedBy(RegstarUiTokens.geometry.xs),
             ) {
                 Text(
                     if (revealSecret) config.privateKey else stringResource(R.string.awg_warp_secret_hidden),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                TextButton(onClick = { revealSecret = !revealSecret }) {
+                TextButton(
+                    modifier = Modifier.regstarTouchTarget(),
+                    shape = RegstarUiTokens.geometry.buttonShape,
+                    onClick = { revealSecret = !revealSecret },
+                ) {
                     Text(
                         if (revealSecret) stringResource(R.string.awg_warp_hide_secret)
                         else stringResource(R.string.awg_warp_show_secret),
@@ -635,9 +770,10 @@ fun AwgWarpProfileDetailsPage(
             )
         }
         TextButton(
+            shape = RegstarUiTokens.geometry.buttonShape,
             onClick = { showDeleteConfirm = true },
             enabled = !isProxyRunning && !checking,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
         ) {
             Text(
                 stringResource(R.string.awg_warp_delete_profile),
@@ -667,41 +803,25 @@ private fun WarpProvisioningWorkersCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RegstarUiTokens.geometry.shapes.large,
+        border = BorderStroke(RegstarUiTokens.geometry.stroke, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                stringResource(R.string.warp_bootstrap_settings_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                stringResource(R.string.warp_bootstrap_settings_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
-            )
+        Column(modifier = Modifier.padding(horizontal = RegstarUiTokens.geometry.md, vertical = RegstarUiTokens.geometry.xs)) {
+            RoutePanelDisclosure(stringResource(R.string.warp_bootstrap_settings_title)) {
+                Text(
+                    stringResource(R.string.warp_bootstrap_settings_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+                )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.warp_bootstrap_builtin_toggle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        stringResource(R.string.warp_bootstrap_builtin_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
+                SettingsToggleLine(
+                    compactTrack = true,
+                    label = stringResource(R.string.warp_bootstrap_builtin_toggle),
+                    hint = stringResource(R.string.warp_bootstrap_builtin_hint),
                     checked = settings.useBuiltInWorkers,
                     onCheckedChange = { enabled ->
                         repository.setUseBuiltInWorkers(enabled)
@@ -709,162 +829,165 @@ private fun WarpProvisioningWorkersCard(
                     },
                     enabled = !isProxyRunning,
                 )
-            }
 
-            Text(
-                stringResource(
-                    R.string.warp_bootstrap_custom_workers_count,
-                    settings.customWorkers.size,
-                ),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
-            )
-            OutlinedTextField(
-                value = newWorkerUrl,
-                onValueChange = { newWorkerUrl = it.take(512) },
-                label = { Text(stringResource(R.string.warp_bootstrap_worker_url)) },
-                placeholder = { Text(stringResource(R.string.warp_bootstrap_worker_url_hint)) },
-                enabled = !isProxyRunning,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            FilledTonalButton(
-                onClick = {
-                    message = runCatching {
-                        repository.addCustomWorker(newWorkerUrl)
-                    }.fold(
-                        onSuccess = {
-                            newWorkerUrl = ""
-                            refresh()
-                            context.getString(R.string.warp_bootstrap_worker_added)
-                        },
-                        onFailure = {
-                            context.getString(
-                                R.string.warp_bootstrap_worker_action_failed,
-                                supportSafeError(it),
-                            )
-                        },
-                    )
-                },
-                enabled = !isProxyRunning && newWorkerUrl.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            ) {
-                Text(stringResource(R.string.warp_bootstrap_add_worker))
-            }
-
-            settings.customWorkers.forEach { worker ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                Text(
+                    stringResource(
+                        R.string.warp_bootstrap_custom_workers_count,
+                        settings.customWorkers.size,
                     ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
+                )
+                OutlinedTextField(
+                    shape = RegstarUiTokens.geometry.buttonShape,
+                    value = newWorkerUrl,
+                    onValueChange = { newWorkerUrl = it.take(512) },
+                    label = { Text(stringResource(R.string.warp_bootstrap_worker_url)) },
+                    placeholder = { Text(stringResource(R.string.warp_bootstrap_worker_url_hint)) },
+                    enabled = !isProxyRunning,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FilledTonalButton(
+                    shape = RegstarUiTokens.geometry.buttonShape,
+                    onClick = {
+                        message = runCatching {
+                            repository.addCustomWorker(newWorkerUrl)
+                        }.fold(
+                            onSuccess = {
+                                newWorkerUrl = ""
+                                refresh()
+                                context.getString(R.string.warp_bootstrap_worker_added)
+                            },
+                            onFailure = {
+                                context.getString(
+                                    R.string.warp_bootstrap_worker_action_failed,
+                                    supportSafeError(it),
+                                )
+                            },
+                        )
+                    },
+                    enabled = !isProxyRunning && newWorkerUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().padding(top = RegstarUiTokens.geometry.sm).regstarTouchTarget(),
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            worker.url,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            provisioningWorkerHealthLabel(worker.lastHealthStatus),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
-                        worker.lastCheckedAtMs?.let { checkedAt ->
+                    Text(stringResource(R.string.warp_bootstrap_add_worker))
+                }
+
+                settings.customWorkers.forEach { worker ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        shape = RegstarUiTokens.geometry.shapes.large,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        ),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Text(
-                                stringResource(
-                                    R.string.warp_bootstrap_worker_last_checked,
-                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                        .format(Date(checkedAt)),
-                                ),
+                                worker.url,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                provisioningWorkerHealthLabel(worker.lastHealthStatus),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 3.dp),
                             )
-                        }
-                        worker.lastErrorCode?.let { code ->
-                            Text(
-                                stringResource(R.string.warp_bootstrap_worker_last_error, code),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Switch(
-                                checked = worker.enabled,
-                                onCheckedChange = { enabled ->
-                                    repository.setCustomWorkerEnabled(worker.id, enabled)
-                                    refresh()
-                                },
-                                enabled = !isProxyRunning,
-                            )
-                            Text(
-                                if (worker.enabled) {
-                                    stringResource(R.string.warp_bootstrap_worker_enabled)
-                                } else {
-                                    stringResource(R.string.warp_bootstrap_worker_disabled)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(start = 6.dp).weight(1f),
-                            )
-                            TextButton(
-                                onClick = {
-                                    checkingWorkerId = worker.id
-                                    message = null
-                                    scope.launch {
-                                        val result = healthChecker.check(worker.url)
-                                        repository.updateHealth(worker.id, result)
-                                        checkingWorkerId = null
-                                        message = if (result.ok) {
-                                            context.getString(R.string.warp_bootstrap_worker_check_ok)
-                                        } else {
-                                            context.getString(
-                                                R.string.warp_bootstrap_worker_action_failed,
-                                                result.errorCode ?: "health_failed",
-                                            )
-                                        }
-                                        refresh()
-                                    }
-                                },
-                                enabled = checkingWorkerId == null,
-                            ) {
+                            worker.lastCheckedAtMs?.let { checkedAt ->
                                 Text(
-                                    if (checkingWorkerId == worker.id) {
-                                        stringResource(R.string.warp_bootstrap_worker_checking)
-                                    } else {
-                                        stringResource(R.string.warp_bootstrap_worker_check)
-                                    },
+                                    stringResource(
+                                        R.string.warp_bootstrap_worker_last_checked,
+                                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                            .format(Date(checkedAt)),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            TextButton(
-                                onClick = {
-                                    repository.deleteCustomWorker(worker.id)
-                                    refresh()
-                                },
-                                enabled = !isProxyRunning && checkingWorkerId != worker.id,
+                            worker.lastErrorCode?.let { code ->
+                                Text(
+                                    stringResource(R.string.warp_bootstrap_worker_last_error, code),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text(stringResource(R.string.warp_bootstrap_worker_delete))
+                                SettingsToggleLine(
+                                    compactTrack = true,
+                                    label = if (worker.enabled) {
+                                        stringResource(R.string.warp_bootstrap_worker_enabled)
+                                    } else {
+                                        stringResource(R.string.warp_bootstrap_worker_disabled)
+                                    },
+                                    checked = worker.enabled,
+                                    onCheckedChange = { enabled ->
+                                        repository.setCustomWorkerEnabled(worker.id, enabled)
+                                        refresh()
+                                    },
+                                    enabled = !isProxyRunning,
+                                )
+                                TextButton(
+                                    shape = RegstarUiTokens.geometry.buttonShape,
+                                    onClick = {
+                                        checkingWorkerId = worker.id
+                                        message = null
+                                        scope.launch {
+                                            val result = healthChecker.check(worker.url)
+                                            repository.updateHealth(worker.id, result)
+                                            checkingWorkerId = null
+                                            message = if (result.ok) {
+                                                context.getString(R.string.warp_bootstrap_worker_check_ok)
+                                            } else {
+                                                context.getString(
+                                                    R.string.warp_bootstrap_worker_action_failed,
+                                                    result.errorCode ?: "health_failed",
+                                                )
+                                            }
+                                            refresh()
+                                        }
+                                    },
+                                    enabled = checkingWorkerId == null,
+                                    modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
+                                ) {
+                                    Text(
+                                        if (checkingWorkerId == worker.id) {
+                                            stringResource(R.string.warp_bootstrap_worker_checking)
+                                        } else {
+                                            stringResource(R.string.warp_bootstrap_worker_check)
+                                        },
+                                    )
+                                }
+                                TextButton(
+                                    shape = RegstarUiTokens.geometry.buttonShape,
+                                    onClick = {
+                                        repository.deleteCustomWorker(worker.id)
+                                        refresh()
+                                    },
+                                    enabled = !isProxyRunning && checkingWorkerId != worker.id,
+                                    modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
+                                ) {
+                                    Text(stringResource(R.string.warp_bootstrap_worker_delete))
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            message?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                message?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -883,49 +1006,32 @@ private fun AwgProfileRow(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().regstarTouchTarget().clickable(onClick = onClick, role = Role.Button),
+        shape = RegstarUiTokens.geometry.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (profile.selected) 0.7f else 0.45f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = RegstarUiTokens.geometry.md, vertical = RegstarUiTokens.geometry.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Text(
+                    profile.metadata.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (profile.selected) {
                     Text(
-                        profile.metadata.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        stringResource(R.string.awg_warp_selected_badge),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(vertical = 4.dp),
                     )
-                    if (profile.selected) {
-                        Spacer(modifier = Modifier.size(8.dp))
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    stringResource(R.string.awg_warp_selected_badge),
-                                    maxLines = 1,
-                                )
-                            },
-                        )
-                    }
                 }
                 Text(
-                    awgSourceLabel(profile.metadata.source),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    awgHealthLabel(profile.metadata.health),
+                    stringResource(R.string.awg_profile_source_and_health, awgSourceLabel(profile.metadata.source), awgHealthLabel(profile.metadata.health)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -957,41 +1063,22 @@ private fun AwgDetailsSection(
         title,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+        modifier = Modifier.padding(top = RegstarUiTokens.geometry.lg, bottom = RegstarUiTokens.geometry.sm).semantics { heading() },
     )
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RegstarUiTokens.geometry.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) { content() }
+        Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) { content() }
     }
 }
 
 @Composable
 private fun AwgMetricLine(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(0.45f),
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.55f),
-        )
-    }
+    SettingsLabelValue(label, value)
 }
 
 @Composable

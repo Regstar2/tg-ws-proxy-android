@@ -1,5 +1,6 @@
 package com.amurcanov.tgwsproxy
 
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -57,35 +58,22 @@ fun NotificationSettingsSection(
             }
         }
     }
-    ToggleRow(stringResource(R.string.metrics_show_in_app), prefs.showMetricsInApp) {
+    SettingsToggleLine(stringResource(R.string.metrics_show_in_app), prefs.showMetricsInApp, onCheckedChange = {
         onChange(prefs.copy(showMetricsInApp = it))
-    }
-    ToggleRow(stringResource(R.string.metrics_show_in_notification), prefs.showMetricsInNotification) {
+    })
+    SettingsToggleLine(stringResource(R.string.metrics_show_in_notification), prefs.showMetricsInNotification, onCheckedChange = {
         onChange(prefs.copy(showMetricsInNotification = it))
-    }
-    ToggleRow(stringResource(R.string.notification_actions_enabled), prefs.notificationActionsEnabled) {
+    })
+    SettingsToggleLine(stringResource(R.string.notification_actions_enabled), prefs.notificationActionsEnabled, onCheckedChange = {
         onChange(prefs.copy(notificationActionsEnabled = it))
-    }
+    })
     OutlinedButton(
         onClick = { NotificationPreferences.openSystemNotificationSettings(context) },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 12.dp),
+            .padding(top = 8.dp, bottom = 12.dp).heightIn(min = 48.dp),
+        shape = RegstarUiTokens.geometry.buttonShape,
     ) {
         Text(stringResource(R.string.open_android_notification_settings))
-    }
-}
-
-@Composable
-private fun ToggleRow(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChecked)
     }
 }

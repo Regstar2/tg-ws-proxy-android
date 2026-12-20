@@ -120,11 +120,10 @@ class OrderedRoutesIssue135UiTest {
 
     @Test fun gripDragMovesAcrossTwoRowsInOneGesture() {
         render()
-        val density = InstrumentationRegistry.getInstrumentation()
-            .targetContext.resources.displayMetrics.density
+        val stride = measuredRouteStridePx()
         compose.onNodeWithTag("routes.drag.cf_proxy_ws").performTouchInput {
             down(center)
-            moveBy(Offset(0f, 85f * density * 4.2f))
+            moveBy(Offset(0f, stride * 4.2f))
             up()
         }
         assertChain(RouteKind.DIRECT_WS, RouteKind.TCP_FALLBACK, RouteKind.CF_PROXY_WS)
@@ -132,21 +131,20 @@ class OrderedRoutesIssue135UiTest {
 
     @Test fun inactiveGripCanMoveBelowActiveRoutesWithoutEnabling() {
         render()
-        val density = InstrumentationRegistry.getInstrumentation()
-            .targetContext.resources.displayMetrics.density
+        val stride = measuredRouteStridePx()
         val before = compose.onNodeWithTag("routes.row.awg_warp")
             .fetchSemanticsNode().boundsInRoot.top
 
         compose.onNodeWithTag("routes.drag.awg_warp").performTouchInput {
             down(center)
-            moveBy(Offset(0f, 85f * density * 3.2f))
+            moveBy(Offset(0f, stride * 3.2f))
             up()
         }
         compose.waitForIdle()
 
         val after = compose.onNodeWithTag("routes.row.awg_warp")
             .fetchSemanticsNode().boundsInRoot.top
-        org.junit.Assert.assertTrue(after > before + 2f * 85f * density)
+        org.junit.Assert.assertTrue(after > before + 2f * stride)
         compose.onNodeWithTag("routes.toggle.awg_warp").assertIsOff()
         assertCount(3)
         assertChain(RouteKind.CF_PROXY_WS, RouteKind.DIRECT_WS, RouteKind.TCP_FALLBACK)
@@ -159,11 +157,10 @@ class OrderedRoutesIssue135UiTest {
 
     @Test fun inactiveGripCanMoveToFirstSlotAndSetFuturePriority() {
         render()
-        val density = InstrumentationRegistry.getInstrumentation()
-            .targetContext.resources.displayMetrics.density
+        val stride = measuredRouteStridePx()
         compose.onNodeWithTag("routes.drag.worker_ws").performTouchInput {
             down(center)
-            moveBy(Offset(0f, -85f * density * 2.2f))
+            moveBy(Offset(0f, -stride * 2.2f))
             up()
         }
         compose.waitForIdle()
@@ -199,20 +196,19 @@ class OrderedRoutesIssue135UiTest {
 
     @Test fun activeGripCanLandBetweenTwoDisabledRows() {
         render()
-        val density = InstrumentationRegistry.getInstrumentation()
-            .targetContext.resources.displayMetrics.density
+        val stride = measuredRouteStridePx()
         val before = compose.onNodeWithTag("routes.row.cf_proxy_ws")
             .fetchSemanticsNode().boundsInRoot.top
         compose.onNodeWithTag("routes.drag.cf_proxy_ws").performTouchInput {
             down(center)
-            moveBy(Offset(0f, 85f * density * 1.2f))
+            moveBy(Offset(0f, stride * 1.2f))
             up()
         }
         compose.waitForIdle()
 
         val after = compose.onNodeWithTag("routes.row.cf_proxy_ws")
             .fetchSemanticsNode().boundsInRoot.top
-        org.junit.Assert.assertTrue(after > before + 0.7f * 85f * density)
+        org.junit.Assert.assertTrue(after > before + 0.7f * stride)
         compose.onNodeWithTag("routes.toggle.awg_warp").assertIsOff()
         compose.onNodeWithTag("routes.toggle.worker_ws").assertIsOff()
         assertChain(RouteKind.CF_PROXY_WS, RouteKind.DIRECT_WS, RouteKind.TCP_FALLBACK)
@@ -254,6 +250,12 @@ class OrderedRoutesIssue135UiTest {
         compose.onNodeWithTag("routes.tab.mobile").performClick()
         assertChain(RouteKind.CF_PROXY_WS)
         Log.i("Issue135UiTest", "defaultReset: completed")
+    }
+
+    private fun measuredRouteStridePx(): Float {
+        val first = compose.onNodeWithTag("routes.row.cf_proxy_ws").fetchSemanticsNode().positionInRoot.y
+        val second = compose.onNodeWithTag("routes.row.awg_warp").fetchSemanticsNode().positionInRoot.y
+        return kotlin.math.abs(second - first)
     }
 
     private fun render() {

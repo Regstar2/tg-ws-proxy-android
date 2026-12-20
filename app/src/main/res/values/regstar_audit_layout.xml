@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_support_developer">Support the developer</string>
+    <string name="overview_connection_summary">Connection: %1$s</string>
+    <string name="overview_connection_active">Active proxy connection</string>
+    <string name="overview_connection_waiting">Waiting for connection</string>
+</resources>

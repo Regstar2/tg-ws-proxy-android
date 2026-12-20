@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audit_settings_proxy_type">Тип прокси</string>
+    <string name="audit_warp_profile_details">Профиль AWG/WARP</string>
+    <string name="audit_routes_reset_profile_question">Восстановить маршруты по умолчанию для профиля «%1$s»?</string>
+    <string name="audit_diagnostics_route_not_selected">Маршрут не выбран</string>
+    <string name="audit_diagnostics_supported">Поддерживается</string>
+    <string name="audit_diagnostics_limited">Частично поддерживается</string>
+    <string name="audit_diagnostics_unsupported">Не поддерживается</string>
+    <string name="audit_diagnostics_unavailable">Статус недоступен</string>
+    <string name="audit_diagnostics_running">Работает</string>
+    <string name="audit_diagnostics_starting">Запускается</string>
+    <string name="audit_diagnostics_stopped">Остановлен</string>
+    <string name="audit_diagnostics_disabled">Отключён</string>
+    <string name="audit_diagnostics_local_listener">Только локальный приём подключений</string>
+    <string name="audit_diagnostics_outbound_ready">Маршрут настроен</string>
+    <string name="audit_diagnostics_no_error">Ошибка не зафиксирована</string>
+    <string name="audit_diagnostics_unknown_error">Неизвестная ошибка. Код указан в отчёте.</string>
+    <string name="audit_diagnostics_runtime_error">Ошибка прокси</string>
+    <string name="audit_diagnostics_port_in_use">Порт уже занят</string>
+    <string name="audit_diagnostics_invalid_secret">Некорректный секрет прокси</string>
+    <string name="audit_diagnostics_awaiting_connection">Ожидание подключения</string>
+    <string name="audit_diagnostics_reason_connected">Соединение было установлено</string>
+    <string name="audit_diagnostics_reason_closed">Соединение закрыто</string>
+    <string name="audit_diagnostics_last_error">Последняя ошибка</string>
+    <string name="audit_cloudflare_domains">Домены CF</string>
+    <string name="audit_cloudflare_worker">Worker</string>
+    <string name="audit_diagnostics_individual_checks">Отдельные проверки</string>
+    <string name="audit_diagnostics_expanded">Развёрнуто</string>
+    <string name="audit_diagnostics_collapsed">Свёрнуто</string>
+    <string name="audit_diagnostics_passed_count">Успешно: %1$d из %2$d</string>
+</resources>

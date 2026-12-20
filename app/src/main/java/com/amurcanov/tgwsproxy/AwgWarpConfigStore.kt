@@ -20,6 +20,9 @@ class AwgWarpProfileRepository(
         private const val LEGACY_CONFIG_NAME = "active.conf"
         private const val MAX_CONFIG_BYTES = 64 * 1024L
         private const val MAX_PROFILE_NAME_LENGTH = 64
+
+        // Repository instances share the same app directory; serialize local profile selection edits.
+        private val selectionLock = Any()
     }
 
     private val root = File(context.filesDir, DIRECTORY_NAME)
@@ -29,8 +32,10 @@ class AwgWarpProfileRepository(
     private val legacyConfig = File(root, LEGACY_CONFIG_NAME)
 
     init {
-        ensureDirectories()
-        migrateLegacyConfigIfNeeded()
+        synchronized(selectionLock) {
+            ensureDirectories()
+            migrateLegacyConfigIfNeeded()
+        }
     }
 
     fun listProfiles(): List<AwgWarpProfileSummary> {
@@ -142,37 +147,62 @@ class AwgWarpProfileRepository(
         health: AwgWarpProfileHealth = AwgWarpProfileHealth.NOT_CHECKED,
         lastCheckedAtMs: Long? = null,
         lastErrorCode: String? = null,
+    ): Result<AwgWarpProfileMetadata> = persistProfile(
+        name, source, configText, localPublicKey, health, lastCheckedAtMs, lastErrorCode,
+        selectFirst = true,
+    )
+
+    private fun persistProfile(
+        name: String,
+        source: AwgWarpProfileSource,
+        configText: String,
+        localPublicKey: String? = null,
+        health: AwgWarpProfileHealth = AwgWarpProfileHealth.NOT_CHECKED,
+        lastCheckedAtMs: Long? = null,
+        lastErrorCode: String? = null,
+        selectFirst: Boolean,
     ): Result<AwgWarpProfileMetadata> = runCatching {
         validateContentSize(configText)
         AwgWarpConfigParser.parse(configText).getOrThrow()
-        val id = UUID.randomUUID().toString()
-        val directory = profileDirectory(id)
-        ensureDirectory(directory)
-        val metadata = AwgWarpProfileMetadata(
-            id = id,
-            name = normalizeName(name),
-            source = source,
-            createdAtMs = System.currentTimeMillis(),
-            localPublicKey = localPublicKey?.takeIf(String::isNotBlank),
-            health = health,
-            lastCheckedAtMs = lastCheckedAtMs,
-            lastErrorCode = lastErrorCode?.takeIf(String::isNotBlank),
-        )
-        try {
-            atomicWrite(profileConfigFile(id), configText.toByteArray(Charsets.UTF_8))
-            writeMetadata(directory, metadata)
-        } catch (t: Throwable) {
-            directory.deleteRecursively()
-            throw t
+        synchronized(selectionLock) {
+            val selectNew = selectFirst && selectedProfileId() == null &&
+                listProfileDirectories().none { directory ->
+                    loadMetadata(directory) != null && File(directory, CONFIG_NAME).isFile
+                }
+            val id = UUID.randomUUID().toString()
+            val directory = profileDirectory(id)
+            val metadata = AwgWarpProfileMetadata(
+                id = id,
+                name = normalizeName(name),
+                source = source,
+                createdAtMs = System.currentTimeMillis(),
+                localPublicKey = localPublicKey?.takeIf(String::isNotBlank),
+                health = health,
+                lastCheckedAtMs = lastCheckedAtMs,
+                lastErrorCode = lastErrorCode?.takeIf(String::isNotBlank),
+            )
+            ensureDirectory(directory)
+            try {
+                atomicWrite(profileConfigFile(id), configText.toByteArray(Charsets.UTF_8))
+                writeMetadata(directory, metadata)
+                if (selectNew) selectProfile(id).getOrThrow()
+            } catch (t: Throwable) {
+                directory.deleteRecursively()
+                throw t
+            }
+            metadata
         }
-        metadata
     }
 
-    fun importProfile(uri: Uri, name: String): Result<AwgWarpProfileMetadata> {
-        return readImportedConfig(uri).fold(
-            onSuccess = { text -> saveProfile(name, AwgWarpProfileSource.IMPORTED, text) },
-            onFailure = { Result.failure(it) },
-        )
+    fun importProfile(uri: Uri, name: String): Result<AwgWarpProfileMetadata> = runCatching {
+        val text = readImportedConfig(uri).getOrThrow()
+        val staging = createStagingConfig(text).getOrThrow()
+        try {
+            if (!NativeProxy.validateAwgWarpConfig(staging.absolutePath)) error("profile_config_invalid")
+            saveProfile(name, AwgWarpProfileSource.IMPORTED, text).getOrThrow()
+        } finally {
+            removeStagingConfig(staging)
+        }
     }
 
     fun updateProfile(
@@ -221,23 +251,29 @@ class AwgWarpProfileRepository(
     }
 
     fun selectProfile(profileId: String): Result<Unit> = runCatching {
-        val config = profileConfigFile(profileId)
-        if (!config.isFile) error("profile_not_found")
-        if (!NativeProxy.validateAwgWarpConfig(config.absolutePath)) error("profile_config_invalid")
-        atomicWrite(selectedFile, profileId.toByteArray(Charsets.UTF_8))
+        synchronized(selectionLock) {
+            val config = profileConfigFile(profileId)
+            if (!config.isFile) error("profile_not_found")
+            if (!NativeProxy.validateAwgWarpConfig(config.absolutePath)) error("profile_config_invalid")
+            atomicWrite(selectedFile, profileId.toByteArray(Charsets.UTF_8))
+        }
     }
 
     fun clearSelection(): Result<Unit> = runCatching {
-        if (selectedFile.exists() && !selectedFile.delete()) error("selection_clear_failed")
+        synchronized(selectionLock) {
+            if (selectedFile.exists() && !selectedFile.delete()) error("selection_clear_failed")
+        }
     }
 
     fun deleteProfile(profileId: String): Result<Unit> = runCatching {
-        val directory = profileDirectory(profileId)
-        if (!directory.exists()) return@runCatching
-        if (selectedProfileId() == profileId) {
-            clearSelection().getOrThrow()
+        synchronized(selectionLock) {
+            val directory = profileDirectory(profileId)
+            if (!directory.exists()) return@runCatching
+            if (selectedProfileId() == profileId) {
+                clearSelection().getOrThrow()
+            }
+            if (!directory.deleteRecursively()) error("profile_delete_failed")
         }
-        if (!directory.deleteRecursively()) error("profile_delete_failed")
     }
 
     fun updateValidation(
@@ -265,10 +301,11 @@ class AwgWarpProfileRepository(
         }.getOrNull() ?: return
         if (AwgWarpConfigParser.parse(text).isFailure) return
 
-        val migrated = saveProfile(
+        val migrated = persistProfile(
             name = context.getString(R.string.awg_warp_legacy_profile_name),
             source = AwgWarpProfileSource.IMPORTED,
             configText = text,
+            selectFirst = false,
         ).getOrNull() ?: return
         if (runCatching { atomicWrite(selectedFile, migrated.id.toByteArray(Charsets.UTF_8)) }.isSuccess) {
             legacyConfig.delete()
@@ -391,11 +428,10 @@ object AwgWarpConfigStore {
     /** Backward-compatible import used by the routes screen until it is fully migrated. */
     fun importConfig(context: Context, uri: Uri): Result<Unit> = runCatching {
         val repository = AwgWarpProfileRepository(context)
-        val metadata = repository.importProfile(
+        repository.importProfile(
             uri = uri,
             name = context.getString(R.string.awg_warp_imported_profile_name),
         ).getOrThrow()
-        repository.selectProfile(metadata.id).getOrThrow()
     }
 
     fun remove(context: Context): Boolean {

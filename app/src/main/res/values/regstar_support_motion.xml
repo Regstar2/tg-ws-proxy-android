@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="RegstarSupportWindowMotion">
+        <item name="android:windowEnterAnimation">@anim/regstar_support_window_enter</item>
+        <item name="android:windowExitAnimation">@anim/regstar_support_window_exit</item>
+    </style>
+    <style name="RegstarSupportWindowNoMotion">
+        <item name="android:windowEnterAnimation">@anim/regstar_support_window_instant</item>
+        <item name="android:windowExitAnimation">@anim/regstar_support_window_instant</item>
+    </style>
+</resources>

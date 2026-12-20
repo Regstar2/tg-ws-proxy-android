@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_panel_expanded">Развёрнуто</string>
+    <string name="route_panel_collapsed">Свёрнуто</string>
+    <string name="awg_profile_source_and_health">%1$s · %2$s</string>
+    <string name="worker_configuration_summary">Заданные параметры Worker</string>
+</resources>

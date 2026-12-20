@@ -1,5 +1,12 @@
 package com.amurcanov.tgwsproxy
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -14,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -23,8 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
 private const val BUG_REPORT_URL =
@@ -72,45 +76,46 @@ fun FeedbackSettingsCard(
     val context = LocalContext.current
     val safeContext = remember(context) { safeFeedbackContext(context) }
 
+    val g = RegstarUiTokens.geometry
+    val action = Modifier.fillMaxWidth().heightIn(min = g.minTouch)
+
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        shape = RoundedCornerShape(16.dp),
+            .padding(bottom = g.md),
+        shape = RoundedCornerShape(g.cardRadius),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(g.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(g.md),
         ) {
             Text(
-                text = stringResource(R.string.feedback_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
                 text = stringResource(R.string.feedback_subtitle),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FilledTonalButton(
+            Button(
+                shape = g.buttonShape,
                 onClick = { openFeedbackForm(context, BUG_REPORT_URL) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = action,
             ) {
                 Text(stringResource(R.string.feedback_report_bug))
             }
             OutlinedButton(
+                shape = g.buttonShape,
                 onClick = { openFeedbackForm(context, FEATURE_REQUEST_URL) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = action,
             ) {
                 Text(stringResource(R.string.feedback_request_feature))
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(
                 text = stringResource(R.string.feedback_safe_context_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text = safeContext,
@@ -118,6 +123,7 @@ fun FeedbackSettingsCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
+                shape = g.buttonShape,
                 onClick = {
                     val clipboard = ContextCompat.getSystemService(context, ClipboardManager::class.java)
                     clipboard?.setPrimaryClip(ClipData.newPlainText("TgWsProxy app/device info", safeContext))
@@ -127,7 +133,7 @@ fun FeedbackSettingsCard(
                         Toast.LENGTH_SHORT,
                     ).show()
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = action,
             ) {
                 Text(stringResource(R.string.feedback_copy_context))
             }

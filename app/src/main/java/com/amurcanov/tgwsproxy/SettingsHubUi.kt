@@ -1,14 +1,19 @@
 package com.amurcanov.tgwsproxy
 
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
 import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Card
@@ -35,53 +40,43 @@ enum class SettingsPage {
 }
 
 @Composable
-fun SettingsPageHeader(
-    @StringRes titleRes: Int,
-    @StringRes subtitleRes: Int? = null,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Text(
-            text = stringResource(titleRes),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        subtitleRes?.let { res ->
-            Text(
-                text = stringResource(res),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-    }
+internal fun SettingsPageIntro(@StringRes subtitleRes: Int, modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(subtitleRes),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth().padding(bottom = RegstarUiTokens.geometry.sectionGap),
+    )
 }
 
 @Composable
 fun SettingsSummaryCard(
     networkLabel: String,
     proxyAddress: String,
-    routeLabel: String,
+    proxyTypeLabel: String,
+    activeRouteLabel: String,
     modifier: Modifier = Modifier,
 ) {
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        shape = RoundedCornerShape(16.dp),
+            .padding(bottom = RegstarUiTokens.geometry.sectionGap),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
             Text(
                 text = stringResource(R.string.settings_current_config_title),
-                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            MetricLine(stringResource(R.string.settings_network_label), networkLabel)
-            MetricLine(stringResource(R.string.settings_proxy_label), proxyAddress)
-            MetricLine(stringResource(R.string.settings_route_label), routeLabel)
+            SettingsLabelValue(stringResource(R.string.settings_network_label), networkLabel)
+            SettingsLabelValue(stringResource(R.string.settings_proxy_label), proxyAddress)
+            SettingsLabelValue(stringResource(R.string.audit_settings_proxy_type), proxyTypeLabel)
+            SettingsLabelValue(stringResource(R.string.route_runtime_active_route), activeRouteLabel)
         }
     }
 }
@@ -100,18 +95,18 @@ fun SettingsNavigationCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        shape = RoundedCornerShape(16.dp),
+            .padding(bottom = RegstarUiTokens.geometry.sectionGap),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
             Text(
                 text = stringResource(R.string.settings_sections_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 4.dp),
+                modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
             )
             SettingsNavigationRow(
                 title = stringResource(R.string.settings_section_connection_title),
@@ -162,10 +157,12 @@ fun SettingsNavigationRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .clip(RegstarUiTokens.geometry.buttonShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = RegstarUiTokens.geometry.minTouch)
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -175,9 +172,9 @@ fun SettingsNavigationRow(
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
         androidx.compose.material3.Icon(
@@ -198,31 +195,34 @@ fun SettingsQuickActionsCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        shape = RoundedCornerShape(16.dp),
+            .padding(bottom = RegstarUiTokens.geometry.sectionGap),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = stringResource(R.string.settings_quick_actions_title),
-                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
             FilledTonalButton(
                 onClick = onApplyRecommendedRoutes,
                 enabled = applyEnabled,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = RegstarUiTokens.geometry.minTouch),
+                shape = RegstarUiTokens.geometry.buttonShape,
             ) {
                 Text(stringResource(R.string.settings_apply_recommended_routes))
             }
             OutlinedButton(
                 onClick = onCheckRoutes,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = RegstarUiTokens.geometry.minTouch),
+                shape = RegstarUiTokens.geometry.buttonShape,
             ) {
                 Text(stringResource(R.string.settings_check_routes))
             }
@@ -234,7 +234,8 @@ fun SettingsQuickActionsCard(
 fun SettingsHomeScreen(
     networkLabel: String,
     proxyAddress: String,
-    routeLabel: String,
+    proxyTypeLabel: String,
+    activeRouteLabel: String,
     applyRecommendedEnabled: Boolean,
     onNavigate: (SettingsPage) -> Unit,
     onApplyRecommendedRoutes: () -> Unit,
@@ -246,7 +247,8 @@ fun SettingsHomeScreen(
         SettingsSummaryCard(
             networkLabel = networkLabel,
             proxyAddress = proxyAddress,
-            routeLabel = routeLabel,
+            proxyTypeLabel = proxyTypeLabel,
+            activeRouteLabel = activeRouteLabel,
         )
         SettingsNavigationCard(
             onConnectionClick = { onNavigate(SettingsPage.CONNECTION) },

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_support_developer">Поддержать разработчика</string>
+    <string name="overview_connection_summary">Подключение: %1$s</string>
+    <string name="overview_connection_active">Есть активное подключение</string>
+    <string name="overview_connection_waiting">Ожидание</string>
+</resources>

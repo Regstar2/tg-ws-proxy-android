@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cf_hub_domain_counts">Active: %1$d · Paused: %2$d</string>
+    <string name="cf_hub_worker_count">Pool on · Endpoints: %1$d</string>
+    <string name="cf_hub_warp_summary">Profiles: %1$d · %2$s</string>
+</resources>
