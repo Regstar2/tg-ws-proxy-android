@@ -70,15 +70,21 @@ TgWsProxy запускает локальный прокси на Android-уст
 
 ## Скриншоты
 
+Новый интерфейс на Android 16 в тёмной теме. На снимках прокси остановлен, проверки не запускались. Нажмите на снимок, чтобы открыть его в полном размере.
+
 <p align="center">
-  <img src="docs/assets/screenshots/screenshot-main.jpg" width="210" alt="Главный экран TgWsProxy со статусом локального прокси">
-  <img src="docs/assets/screenshots/screenshot-settings-all.jpg" width="210" alt="Общий экран настроек TgWsProxy">
-  <img src="docs/assets/screenshots/screenshot-settings-connection.jpg" width="210" alt="Настройки локального подключения">
+  <a href="docs/assets/screenshots/regstar/regstar-home.png"><img src="docs/assets/screenshots/regstar/regstar-home.png" width="210" alt="Главный экран со статусом и нижней панелью действий"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-app-settings.png"><img src="docs/assets/screenshots/regstar/regstar-app-settings.png" width="210" alt="Раздел «Приложение» с раскрытыми настройками внешнего вида"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-cloudflare.png"><img src="docs/assets/screenshots/regstar/regstar-cloudflare.png" width="210" alt="Обзор Cloudflare: домены CF, Worker и WARP"></a>
   <br>
-  <img src="docs/assets/screenshots/screenshot-settings-cloudflare.jpg" width="210" alt="Настройки Cloudflare Proxy и Worker">
-  <img src="docs/assets/screenshots/screenshot-settings-app.jpg" width="210" alt="Настройки поведения и оформления приложения">
-  <img src="docs/assets/screenshots/screenshot-settings-logs.jpg" width="210" alt="Настройки журналирования и диагностики">
+  <a href="docs/assets/screenshots/regstar/regstar-warp.png"><img src="docs/assets/screenshots/regstar/regstar-warp.png" width="210" alt="Пустой список профилей WARP с кнопками импорта и создания"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-diagnostics.png"><img src="docs/assets/screenshots/regstar/regstar-diagnostics.png" width="210" alt="Диагностика маршрутов с отдельными проверками и нижней кнопкой"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-logs.png"><img src="docs/assets/screenshots/regstar/regstar-logs.png" width="210" alt="Настройки диагностики и журнала без содержимого логов"></a>
 </p>
+
+Включение прокси и применение настроек в Telegram теперь внизу главного экрана. Отдельные проверки находятся в **Настройки → Диагностика и логи → Открыть экран диагностики**. Домены CF, настройки Worker и профили WARP открываются из раздела **Cloudflare**.
+
+[Все экраны и пути к ним](docs/assets/screenshots/README.md#экраны--screens).
 
 ## Быстрый старт
 
@@ -271,7 +277,7 @@ Runtime использует тег `TgWsProxy` в logcat. Диагностич�
 
 Экран статуса показывает **последний подтверждённый исходящий MTProto-маршрут**, а не просто первый маршрут в списке. Например, после недоступного TCP и успешного AWG отображается AWG. В уведомлении скорость считается по фактически переданным через MTProto байтам, а «Установка последнего исходящего соединения» показывает **время подключения**, не сетевой ping/RTT. Метрики скорости усредняются, уведомление не обновляется на каждый пакет.
 
-Уже собранные снимки маршрутов на старых скриншотах могут не соответствовать новому экрану. Проверка release APK и поведения уведомления на устройстве остаётся обязательной: [приёмка #135](docs/testing/issue-135-rebuild-acceptance.md).
+Скриншоты показывают расположение элементов интерфейса, а не работу маршрутов. Проверка release APK и поведения уведомления на устройстве остаётся обязательной: [приёмка #135](docs/testing/issue-135-rebuild-acceptance.md).
 
 ## Сборка
 

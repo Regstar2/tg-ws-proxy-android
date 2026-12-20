@@ -69,15 +69,21 @@ The primary use case remains **MTProto Proxy → Cloudflare Proxy** on `127.0.0.
 
 ## Screenshots
 
+The redesigned interface on Android 16, shown in Russian and in dark mode. The proxy is stopped and no checks have run. Click a screenshot to open the full-size image.
+
 <p align="center">
-  <img src="docs/assets/screenshots/screenshot-main.jpg" width="210" alt="TgWsProxy main screen with local proxy status">
-  <img src="docs/assets/screenshots/screenshot-settings-all.jpg" width="210" alt="TgWsProxy settings overview">
-  <img src="docs/assets/screenshots/screenshot-settings-connection.jpg" width="210" alt="Local connection settings">
+  <a href="docs/assets/screenshots/regstar/regstar-home.png"><img src="docs/assets/screenshots/regstar/regstar-home.png" width="210" alt="Home screen with proxy status and bottom actions"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-app-settings.png"><img src="docs/assets/screenshots/regstar/regstar-app-settings.png" width="210" alt="App settings with Appearance expanded"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-cloudflare.png"><img src="docs/assets/screenshots/regstar/regstar-cloudflare.png" width="210" alt="Cloudflare overview: CF domains, Worker and WARP"></a>
   <br>
-  <img src="docs/assets/screenshots/screenshot-settings-cloudflare.jpg" width="210" alt="Cloudflare Proxy and Worker settings">
-  <img src="docs/assets/screenshots/screenshot-settings-app.jpg" width="210" alt="Application behavior and appearance settings">
-  <img src="docs/assets/screenshots/screenshot-settings-logs.jpg" width="210" alt="Logging and diagnostics settings">
+  <a href="docs/assets/screenshots/regstar/regstar-warp.png"><img src="docs/assets/screenshots/regstar/regstar-warp.png" width="210" alt="Empty WARP profile list with import and create actions"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-diagnostics.png"><img src="docs/assets/screenshots/regstar/regstar-diagnostics.png" width="210" alt="Route diagnostics with individual checks and a fixed bottom action"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-logs.png"><img src="docs/assets/screenshots/regstar/regstar-logs.png" width="210" alt="Diagnostics and logging settings without log records"></a>
 </p>
+
+The main actions now sit at the bottom of Home. To see the individual route checks, open the diagnostics screen from **Settings → Diagnostics and logs**. The **Cloudflare** section leads to CF domains, Worker settings, and WARP profiles.
+
+[Screenshot index and navigation paths](docs/assets/screenshots/README.md#экраны--screens).
 
 ## Quick start
 
@@ -270,7 +276,7 @@ Policy changes save immediately and apply to new MTProto sessions without intent
 
 The status and notification report the **last confirmed outbound MTProto backend**, not merely the highest-priority requested route. For example, successful TCP → AWG fallback is shown as AWG. Traffic speed is calculated from live relayed byte counters. The notification's **Last outbound connection setup** value measures connection establishment time, **not network ping/RTT**. Periodic speeds are sampled and notification publications are throttled.
 
-The older route-settings screenshot has been omitted while the v1.11.7 screen is being finalized. Device/release-APK acceptance is still required: [Issue #135 acceptance](docs/testing/issue-135-rebuild-acceptance.md).
+The screenshots show the interface layout, not a connectivity test. Device/release-APK acceptance is still required: [Issue #135 acceptance](docs/testing/issue-135-rebuild-acceptance.md).
 
 ## Build
 
