@@ -4,7 +4,7 @@
 
 # TgWsProxy Android
 
-Локальный прокси для Telegram на Android с MTProto- и SOCKS5-frontend и маршрутизацией через Cloudflare Proxy, прямой WebSocket, Cloudflare Worker, userspace AWG/WARP или TCP.
+Локальный прокси для Telegram на Android. Поддерживает MTProto Proxy и SOCKS5.
 
 [![Release](https://img.shields.io/github/v/release/Regstar2/tg-ws-proxy-android?style=for-the-badge)](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/Regstar2/tg-ws-proxy-android/trusted-ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/Regstar2/tg-ws-proxy-android/actions/workflows/trusted-ci.yml)
@@ -26,15 +26,14 @@
 
 ## О проекте
 
-TgWsProxy запускает локальный прокси на Android-устройстве. Telegram подключается к нему через MTProto Proxy или совместимый SOCKS5-режим, после чего нативный runtime выбирает разрешённый маршрут к инфраструктуре Telegram.
+Telegram подключается к TgWsProxy на том же телефоне. По умолчанию используется MTProto Proxy на `127.0.0.1:1443` и маршрут Cloudflare Proxy. SOCKS5 и AmneziaWG/WARP доступны как дополнительные варианты.
 
-Основной сценарий остаётся **MTProto Proxy → Cloudflare Proxy** на локальном адресе `127.0.0.1:1443`. Версия `1.11.0` дополнительно вводит необязательный userspace-маршрут `awg_warp` через AmneziaWG/WARP. Приложение не создаёт системный VPN-туннель и не перенаправляет весь трафик устройства.
+TgWsProxy не создаёт системный VPN и не перенаправляет трафик других приложений автоматически.
 
 ## Статус проекта
 
 **Последний опубликованный релиз:** [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)  
-**Версия исходников:** 1.11.10 (versionCode 66) — [заметки кандидата](docs/releases/v1.11.10.md).
-**Статус исходников:** v1.11.10 ещё не опубликована; последний стабильный релиз — v1.11.9. Flowseal Legacy Worker остаётся экспериментальным.
+**Версия исходников:** 1.11.10 (`versionCode 66`). [Заметки к версии](docs/releases/v1.11.10.md). Релиз и текущая ветка могут отличаться.
 
 **Android application ID:** `io.github.regstar2.tgwsproxy`. Сборка устанавливается отдельно от приложения с `com.amurcanov.tgwsproxy`; настройки и данные не переносятся автоматически. Одновременно запускать оба локальных прокси на одном порту нельзя.
 
@@ -45,12 +44,11 @@ TgWsProxy запускает локальный прокси на Android-уст
 | SOCKS5 / WebSocket frontend | Реализован как режим совместимости |
 | `direct_ws` и `tcp_fallback` | Реализованы; доступность зависит от сети |
 | Cloudflare Worker | Реализован как необязательный Telegram-маршрут; Consumer WARP provisioning использует отдельный управляемый bootstrap Worker pool |
-
 | Worker Pool | Работает, но остаётся медленнее прямого соединения и не рекомендуется как основной маршрут |
+| Обратная связь | Отдельный экран; GitHub Issue Forms без встроенного PAT |
+| Обновления | Проверка GitHub Releases, предложение обновления при запуске, проверяемая загрузка APK и передача установки Android. Основной сценарий проверен на Xiaomi; расширенная приёмка #139 продолжается |
 
 **Telegram Worker (v1.11.2):** доступны два явно выбираемых транспорта — HTTPS Chunk Relay (по умолчанию) и Flowseal Legacy WebSocket (`/apiws`). Legacy WebSocket — **экспериментальный режим**: некоторые провайдеры ограничивают долгоживущие WebSocket-соединения к Cloudflare, поэтому Telegram может не подключаться, а сообщения и медиа — не загружаться. Успешный WebSocket handshake не подтверждает работу MTProto на Android. Текущие пользовательские настройки продолжают использовать Chunk Relay, пока тип не выбран вручную. Инструкция: [Cloudflare Worker](docs/cloudflare-worker.md).
-| Feedback | Отдельный экран; GitHub Issue Forms без встроенного PAT |
-| Updates | Проверка GitHub Releases, предложение обновления при запуске, проверяемая загрузка APK и передача установки Android. Основной сценарий проверен на Xiaomi; расширенная приёмка #139 продолжается |
 
 ## Возможности
 
@@ -70,15 +68,32 @@ TgWsProxy запускает локальный прокси на Android-уст
 
 ## Скриншоты
 
+TgWsProxy на Android 16 в тёмной теме. Прокси остановлен, проверки не запускались. Нажмите на снимок, чтобы открыть его в полном размере.
+
 <p align="center">
-  <img src="docs/assets/screenshots/screenshot-main.jpg" width="210" alt="Главный экран TgWsProxy со статусом локального прокси">
-  <img src="docs/assets/screenshots/screenshot-settings-all.jpg" width="210" alt="Общий экран настроек TgWsProxy">
-  <img src="docs/assets/screenshots/screenshot-settings-connection.jpg" width="210" alt="Настройки локального подключения">
+  <a href="docs/assets/screenshots/regstar/regstar-home.png"><img src="docs/assets/screenshots/regstar/regstar-home.png" width="210" alt="Главный экран со статусом и нижней панелью действий"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-app-settings.png"><img src="docs/assets/screenshots/regstar/regstar-app-settings.png" width="210" alt="Раздел «Приложение» с раскрытыми настройками внешнего вида"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-cloudflare.png"><img src="docs/assets/screenshots/regstar/regstar-cloudflare.png" width="210" alt="Обзор Cloudflare: домены CF, Worker и WARP"></a>
   <br>
-  <img src="docs/assets/screenshots/screenshot-settings-cloudflare.jpg" width="210" alt="Настройки Cloudflare Proxy и Worker">
-  <img src="docs/assets/screenshots/screenshot-settings-app.jpg" width="210" alt="Настройки поведения и оформления приложения">
-  <img src="docs/assets/screenshots/screenshot-settings-logs.jpg" width="210" alt="Настройки журналирования и диагностики">
+  <a href="docs/assets/screenshots/regstar/regstar-warp.png"><img src="docs/assets/screenshots/regstar/regstar-warp.png" width="210" alt="Пустой список профилей WARP с кнопками импорта и создания"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-diagnostics.png"><img src="docs/assets/screenshots/regstar/regstar-diagnostics.png" width="210" alt="Диагностика маршрутов с отдельными проверками и нижней кнопкой"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-logs.png"><img src="docs/assets/screenshots/regstar/regstar-logs.png" width="210" alt="Настройки диагностики и журнала без содержимого логов"></a>
 </p>
+
+<details>
+<summary>Ещё скриншоты: настройки, подключение и Worker</summary>
+
+<p align="center">
+  <a href="docs/assets/screenshots/regstar/regstar-settings.png"><img src="docs/assets/screenshots/regstar/regstar-settings.png" width="210" alt="Основные разделы настроек"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-connection.png"><img src="docs/assets/screenshots/regstar/regstar-connection.png" width="210" alt="Тип прокси, локальный адрес и порт"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-worker.png"><img src="docs/assets/screenshots/regstar/regstar-worker.png" width="210" alt="Настройки Worker без заданного домена"></a>
+</p>
+
+</details>
+
+Кнопки запуска и применения настроек в Telegram находятся внизу главного экрана. Диагностика открывается через **Настройки → Диагностика и логи → Открыть экран диагностики**. Домены CF, Worker и профили WARP находятся в разделе **Cloudflare**.
+
+[Все экраны и пути к ним](docs/assets/screenshots/README.md#экраны--screens).
 
 ## Быстрый старт
 
@@ -271,7 +286,7 @@ Runtime использует тег `TgWsProxy` в logcat. Диагностич�
 
 Экран статуса показывает **последний подтверждённый исходящий MTProto-маршрут**, а не просто первый маршрут в списке. Например, после недоступного TCP и успешного AWG отображается AWG. В уведомлении скорость считается по фактически переданным через MTProto байтам, а «Установка последнего исходящего соединения» показывает **время подключения**, не сетевой ping/RTT. Метрики скорости усредняются, уведомление не обновляется на каждый пакет.
 
-Уже собранные снимки маршрутов на старых скриншотах могут не соответствовать новому экрану. Проверка release APK и поведения уведомления на устройстве остаётся обязательной: [приёмка #135](docs/testing/issue-135-rebuild-acceptance.md).
+Скриншоты показывают расположение элементов интерфейса, а не работу маршрутов. Проверка release APK и поведения уведомления на устройстве остаётся обязательной: [приёмка #135](docs/testing/issue-135-rebuild-acceptance.md).
 
 ## Сборка
 
@@ -361,6 +376,16 @@ app\build\outputs\apk\debug\app-universal-debug.apk
 | Заметки кандидата `1.11.10` | [docs/releases/v1.11.10.md](docs/releases/v1.11.10.md) · [English](docs/releases/v1.11.10_EN.md) |
 | Финальный аудит `1.10.13` | [docs/releases/v1.10.13-final-audit.md](docs/releases/v1.10.13-final-audit.md) |
 | История изменений | [CHANGELOG.md](CHANGELOG.md) |
+
+## Участие в разработке
+
+TgWsProxy Android открыт для участия разработчиков и пользователей. Помочь проекту можно по-разному: предложить новую функцию, сообщить об ошибке, доработать код, протестировать приложение или улучшить документацию.
+
+Предложения и замечания приветствуются в [Issues](https://github.com/Regstar2/tg-ws-proxy-android/issues), изменения — через [Pull Requests](https://github.com/Regstar2/tg-ws-proxy-android/pulls). Крупные изменения желательно обсудить заранее.
+
+Использование ИИ-инструментов при разработке допускается.
+
+Спасибо всем, кто помогает развивать проект!
 
 ## Происхождение и благодарности
 
