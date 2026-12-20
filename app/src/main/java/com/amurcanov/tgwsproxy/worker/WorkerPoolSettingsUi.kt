@@ -1,38 +1,41 @@
 package com.amurcanov.tgwsproxy.worker
 
+import com.amurcanov.tgwsproxy.ui.theme.regstarTouchTarget
+import com.amurcanov.tgwsproxy.RouteDetailDialog
+import com.amurcanov.tgwsproxy.RouteDetailNotice
+import com.amurcanov.tgwsproxy.RouteDetailBadge
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.CircularProgressIndicator
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +55,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import com.amurcanov.tgwsproxy.RoutePanelDisclosure
+import com.amurcanov.tgwsproxy.RouteCompactMetric
+import com.amurcanov.tgwsproxy.SettingsChoiceLine
+import com.amurcanov.tgwsproxy.SettingsNavigationRow
+import com.amurcanov.tgwsproxy.SettingsSecondaryActionPair
+import com.amurcanov.tgwsproxy.SettingsToggleLine
 import com.amurcanov.tgwsproxy.R
 import com.amurcanov.tgwsproxy.RouteDisplayNames
 import com.amurcanov.tgwsproxy.WorkerDomain
@@ -117,12 +126,6 @@ fun WorkerPoolSettingsScreen(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        WorkerPoolEnableRow(
-            poolEnabled = uiState.poolEnabled,
-            isProxyRunning = uiState.isProxyRunning,
-            onPoolEnabledChange = onPoolEnabledChange,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
         WorkerPoolConnectionSection(
             uiState = uiState,
             legacyWorkerDomainText = legacyWorkerDomainText,
@@ -130,17 +133,15 @@ fun WorkerPoolSettingsScreen(
             showActualRuntime = presentation.showActualRuntime,
             onOpenDiagnostics = onOpenDiagnostics,
         )
+        Spacer(modifier = Modifier.height(RegstarUiTokens.geometry.sm))
+        WorkerPoolEnableRow(
+            poolEnabled = uiState.poolEnabled,
+            isProxyRunning = uiState.isProxyRunning,
+            onPoolEnabledChange = onPoolEnabledChange,
+        )
         Spacer(modifier = Modifier.height(12.dp))
 
         if (uiState.poolEnabled) {
-            WorkerPoolStrategySection(
-                strategy = uiState.strategy,
-                expanded = strategyExpanded,
-                isProxyRunning = uiState.isProxyRunning,
-                onToggleExpanded = { strategyExpanded = !strategyExpanded },
-                onStrategyChange = onSelectionStrategyChange,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 stringResource(R.string.worker_screen_a_my_workers, uiState.workers.size),
                 style = MaterialTheme.typography.titleMedium,
@@ -159,15 +160,15 @@ fun WorkerPoolSettingsScreen(
                 onAddWorker = { showAddDialog = true },
                 onImportWorkers = { showImportDialog = true },
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(RegstarUiTokens.geometry.md))
 
             // A single warning followed by the full list, including disabled Workers.
             if (presentation.showNoEnabledWarning) {
                 WorkerPoolWarningBanner(WorkerPoolConfigWarning.NO_ENABLED_WORKERS)
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(RegstarUiTokens.geometry.md))
             } else if (uiState.configWarning != null) {
                 WorkerPoolWarningBanner(uiState.configWarning)
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(RegstarUiTokens.geometry.md))
             }
             if (presentation.showEmptyState) {
                 WorkerPoolEmptyState()
@@ -191,6 +192,14 @@ fun WorkerPoolSettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
             }
+            Spacer(modifier = Modifier.height(RegstarUiTokens.geometry.sm))
+            WorkerPoolStrategySection(
+                strategy = uiState.strategy,
+                expanded = strategyExpanded,
+                isProxyRunning = uiState.isProxyRunning,
+                onToggleExpanded = { strategyExpanded = !strategyExpanded },
+                onStrategyChange = onSelectionStrategyChange,
+            )
         } else {
             LegacyWorkerCard(
                 workerDomainText = legacyWorkerDomainText,
@@ -207,8 +216,8 @@ fun WorkerPoolSettingsScreen(
                 onOpenWorkerHelp = onOpenWorkerHelp,
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        TextButton(onClick = { advancedExpanded = !advancedExpanded }) {
+        Spacer(modifier = Modifier.height(RegstarUiTokens.geometry.md))
+        TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = { advancedExpanded = !advancedExpanded }) {
             Text(stringResource(if (advancedExpanded) R.string.worker_screen_a_advanced_hide else R.string.worker_screen_a_advanced))
         }
         AnimatedVisibility(visible = advancedExpanded) {
@@ -219,7 +228,7 @@ fun WorkerPoolSettingsScreen(
                     onEnabledChange = onFlowsealDcOnlyEnabledChange,
                 )
                 if (uiState.poolEnabled) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(RegstarUiTokens.geometry.md))
                     WorkerPoolDestinationModeSection(
                         destinationMode = workerDestinationMode,
                         mediaFixEnabled = flowsealMediaFixEnabled,
@@ -303,12 +312,14 @@ fun WorkerPoolSettingsScreen(
     }
 
     deletingWorker?.let { item ->
-        AlertDialog(
+        RouteDetailDialog(
             onDismissRequest = { deletingWorker = null },
             title = { Text(stringResource(R.string.worker_pool_delete_confirmation_title)) },
             text = { Text(stringResource(R.string.worker_pool_delete_confirmation_message, item.name)) },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.regstarTouchTarget(),
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     enabled = !uiState.isProxyRunning,
                     onClick = {
                         if (uiState.isProxyRunning) return@TextButton
@@ -320,7 +331,7 @@ fun WorkerPoolSettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deletingWorker = null }) {
+                TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = { deletingWorker = null }) {
                     Text(stringResource(R.string.worker_pool_cancel))
                 }
             },
@@ -329,7 +340,7 @@ fun WorkerPoolSettingsScreen(
 
     disablingWorker?.let { item ->
         val enabledAfter = uiState.workers.count { it.enabled && it.id != item.id }
-        AlertDialog(
+        RouteDetailDialog(
             onDismissRequest = { disablingWorker = null },
             title = { Text(stringResource(R.string.worker_pool_disable_selected_confirmation_title)) },
             text = {
@@ -347,6 +358,8 @@ fun WorkerPoolSettingsScreen(
             },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.regstarTouchTarget(),
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     enabled = !uiState.isProxyRunning,
                     onClick = {
                         if (uiState.isProxyRunning) return@TextButton
@@ -358,7 +371,7 @@ fun WorkerPoolSettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { disablingWorker = null }) {
+                TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = { disablingWorker = null }) {
                     Text(stringResource(R.string.worker_pool_cancel))
                 }
             },
@@ -372,42 +385,22 @@ private fun WorkerPoolEnableRow(
     isProxyRunning: Boolean,
     onPoolEnabledChange: (Boolean) -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.worker_pool_enable), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    stringResource(R.string.worker_screen_a_pool_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = poolEnabled, enabled = !isProxyRunning, onCheckedChange = onPoolEnabledChange)
-        }
+    Card(modifier = Modifier.fillMaxWidth(), shape = RegstarUiTokens.geometry.shapes.large) {
+        SettingsToggleLine(
+            compactTrack = true,
+            label = stringResource(R.string.worker_pool_enable),
+            hint = stringResource(R.string.worker_screen_a_pool_hint),
+            checked = poolEnabled,
+            enabled = !isProxyRunning,
+            onCheckedChange = onPoolEnabledChange,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
     }
 }
 
-/** Multiline label/value block: large-font and long Worker domains must never share a narrow row. */
 @Composable
 private fun WorkerOverviewValue(label: String, value: String, domain: Boolean = false) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            if (domain) workerScreenAReadableAddress(value) else value,
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            softWrap = true,
-        )
-    }
+    RouteCompactMetric(label, if (domain) workerScreenAReadableAddress(value) else value)
 }
 
 /** Concise single overview; diagnostics intentionally remain distinct from MTProto validation. */
@@ -424,12 +417,12 @@ private fun WorkerPoolConnectionSection(
     val selected = uiState.workers.firstOrNull { it.isSelected }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RegstarUiTokens.geometry.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = RegstarUiTokens.geometry.md, vertical = RegstarUiTokens.geometry.sm)) {
             Text(
                 stringResource(R.string.worker_screen_a_connection),
                 style = MaterialTheme.typography.titleSmall,
@@ -439,37 +432,8 @@ private fun WorkerPoolConnectionSection(
                 stringResource(if (uiState.isProxyRunning) R.string.worker_screen_a_proxy_running else R.string.worker_screen_a_proxy_stopped),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (uiState.isProxyRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 5.dp, bottom = 7.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
             )
-            if (uiState.poolEnabled) {
-                WorkerOverviewValue(
-                    stringResource(R.string.worker_pool_selected_worker),
-                    selected?.name ?: stringResource(R.string.worker_pool_no_selected_worker),
-                )
-                selected?.let {
-                    WorkerOverviewValue(
-                        stringResource(R.string.worker_transport_label),
-                        stringResource(workerTransportLabel(it.endpoint.transport)),
-                    )
-                }
-            } else {
-                WorkerOverviewValue(
-                    stringResource(R.string.cf_worker_pool_legacy_worker),
-                    if (legacyWorkerDomainText.isBlank()) stringResource(R.string.worker_pool_no_selected_worker)
-                    else WorkerUrlSanitizer.maskForDisplay(legacyWorkerDomainText, uiState.maskDomains),
-                    domain = true,
-                )
-                WorkerOverviewValue(
-                    stringResource(R.string.worker_transport_label),
-                    stringResource(workerTransportLabel(legacyWorkerTransport)),
-                )
-            }
-            if (uiState.runtime.configuredMode.isNotBlank()) {
-                WorkerOverviewValue(
-                    stringResource(R.string.route_runtime_configured_mode),
-                    RouteDisplayNames.modeLabel(context, uiState.runtime.configuredMode),
-                )
-            }
             if (uiState.isProxyRunning) {
                 WorkerOverviewValue(
                     stringResource(R.string.route_runtime_active_route),
@@ -491,15 +455,43 @@ private fun WorkerPoolConnectionSection(
                     WorkerOverviewValue(stringResource(R.string.worker_pool_last_failover_reason), it)
                 }
             }
-            Text(
-                stringResource(R.string.worker_screen_a_diagnostic_brief),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            OutlinedButton(onClick = onOpenDiagnostics, modifier = Modifier.padding(top = 8.dp)) {
-                Text(stringResource(R.string.worker_pool_open_diagnostics))
+            RoutePanelDisclosure(stringResource(R.string.worker_configuration_summary)) {
+                if (uiState.poolEnabled) {
+                    WorkerOverviewValue(
+                        stringResource(R.string.worker_pool_selected_worker),
+                        selected?.name ?: stringResource(R.string.worker_pool_no_selected_worker),
+                    )
+                    selected?.let {
+                        WorkerOverviewValue(
+                            stringResource(R.string.worker_transport_label),
+                            stringResource(workerTransportLabel(it.endpoint.transport)),
+                        )
+                    }
+                } else {
+                    WorkerOverviewValue(
+                        stringResource(R.string.cf_worker_pool_legacy_worker),
+                        if (legacyWorkerDomainText.isBlank()) stringResource(R.string.worker_pool_no_selected_worker)
+                        else WorkerUrlSanitizer.maskForDisplay(legacyWorkerDomainText, uiState.maskDomains),
+                        domain = true,
+                    )
+                    WorkerOverviewValue(
+                        stringResource(R.string.worker_transport_label),
+                        stringResource(workerTransportLabel(legacyWorkerTransport)),
+                    )
+                }
+                if (uiState.runtime.configuredMode.isNotBlank()) {
+                    WorkerOverviewValue(
+                        stringResource(R.string.route_runtime_configured_mode),
+                        RouteDisplayNames.modeLabel(context, uiState.runtime.configuredMode),
+                    )
+                }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingsNavigationRow(
+                title = stringResource(R.string.worker_pool_open_diagnostics),
+                subtitle = stringResource(R.string.worker_screen_a_diagnostic_brief),
+                onClick = onOpenDiagnostics,
+            )
         }
     }
 }
@@ -514,54 +506,33 @@ private fun WorkerPoolStrategySection(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+        shape = RegstarUiTokens.geometry.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                stringResource(R.string.worker_pool_strategy_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                stringResource(strategy.labelRes),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+        Column(modifier = Modifier.padding(horizontal = RegstarUiTokens.geometry.md, vertical = RegstarUiTokens.geometry.sm)) {
+            RouteCompactMetric(stringResource(R.string.worker_pool_strategy_title), stringResource(strategy.labelRes))
             Text(
                 stringResource(strategy.descriptionRes),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
-            TextButton(onClick = onToggleExpanded) {
+            TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = onToggleExpanded) {
                 Text(
                     stringResource(if (expanded) R.string.worker_pool_details_hide else R.string.worker_screen_a_change_strategy),
                 )
             }
             AnimatedVisibility(visible = expanded) {
-                Column {
+                Column(Modifier.selectableGroup()) {
                     WorkerSelectionStrategy.entries.forEach { entry ->
                         val selected = entry == strategy.strategy
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            RadioButton(
-                                selected = selected,
-                                enabled = !isProxyRunning,
-                                onClick = { if (!selected) onStrategyChange(entry) },
-                            )
-                            Column(modifier = Modifier.weight(1f).padding(top = 7.dp)) {
-                                Text(stringResource(WorkerSelectionUiMapper.strategyLabelRes(entry)))
-                                Text(
-                                    stringResource(WorkerSelectionUiMapper.strategyDescriptionRes(entry)),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        SettingsChoiceLine(
+                            label = stringResource(WorkerSelectionUiMapper.strategyLabelRes(entry)),
+                            hint = stringResource(WorkerSelectionUiMapper.strategyDescriptionRes(entry)),
+                            selected = selected,
+                            enabled = !isProxyRunning,
+                            onClick = { if (!selected) onStrategyChange(entry) },
+                        )
                     }
                 }
             }
@@ -581,7 +552,7 @@ private fun WorkerPoolWarningBanner(warning: WorkerPoolConfigWarning) {
             R.string.worker_pool_invalid_config_title to R.string.worker_pool_invalid_config_description
     }
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RegstarUiTokens.geometry.shapes.large,
         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -605,36 +576,43 @@ private fun WorkerPoolQuickActions(
     onAddWorker: () -> Unit,
     onImportWorkers: () -> Unit,
 ) {
-    FlowRow(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        FilledTonalButton(onClick = onAddWorker, enabled = !uiState.isProxyRunning) {
+        FilledTonalButton(onClick = onAddWorker, enabled = !uiState.isProxyRunning,
+            modifier = Modifier.fillMaxWidth().regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape) {
             Text(stringResource(R.string.worker_pool_add_worker))
         }
-        OutlinedButton(onClick = onCheckAllWorkers, enabled = canCheckAll) {
-            if (uiState.isCheckingAllWorkers) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(RegstarUiTokens.geometry.sm),
+        ) {
+            OutlinedButton(onClick = onCheckAllWorkers, enabled = canCheckAll,
+                modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape) {
+                if (uiState.isCheckingAllWorkers) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    stringResource(if (uiState.isCheckingAllWorkers) R.string.worker_health_checking else R.string.worker_pool_check_all_workers),
                 )
             }
-            Text(
-                stringResource(if (uiState.isCheckingAllWorkers) R.string.worker_health_checking else R.string.worker_pool_check_all_workers),
-            )
-        }
-        TextButton(onClick = onImportWorkers, enabled = !uiState.isProxyRunning) {
-            Text(stringResource(R.string.worker_screen_a_import))
+            TextButton(shape = RegstarUiTokens.geometry.buttonShape, onClick = onImportWorkers, enabled = !uiState.isProxyRunning,
+                modifier = Modifier.regstarTouchTarget()) {
+                Text(stringResource(R.string.worker_screen_a_import))
+            }
         }
     }
 }
 
 @Composable
 private fun WorkerPoolEmptyState() {
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = RegstarUiTokens.geometry.shapes.large) {
+        Column(modifier = Modifier.padding(horizontal = RegstarUiTokens.geometry.md, vertical = RegstarUiTokens.geometry.sm)) {
             Text(
                 stringResource(R.string.worker_pool_empty_title),
                 style = MaterialTheme.typography.titleSmall,
@@ -667,12 +645,12 @@ private fun WorkerPoolItemCardPolished(
     var detailsExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RegstarUiTokens.geometry.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = RegstarUiTokens.geometry.md, vertical = RegstarUiTokens.geometry.sm)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -704,35 +682,41 @@ private fun WorkerPoolItemCardPolished(
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                IconButton(onClick = { menuExpanded = true }) {
+                IconButton(modifier = Modifier.regstarTouchTarget().clip(RegstarUiTokens.geometry.buttonShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant), onClick = { menuExpanded = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.worker_screen_a_actions))
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     if (item.canSelect) {
                         DropdownMenuItem(
+                            modifier = Modifier.regstarTouchTarget(),
                             text = { Text(stringResource(R.string.worker_pool_select_worker)) },
                             onClick = { menuExpanded = false; onSelect() },
                         )
                     }
                     DropdownMenuItem(
+                        modifier = Modifier.regstarTouchTarget(),
                         text = { Text(stringResource(R.string.worker_pool_edit_worker)) },
                         enabled = item.canEdit,
                         onClick = { menuExpanded = false; onEdit() },
                     )
                     if (item.enabled) {
                         DropdownMenuItem(
+                            modifier = Modifier.regstarTouchTarget(),
                             text = { Text(stringResource(R.string.worker_pool_disable_worker)) },
                             enabled = item.canEdit,
                             onClick = { menuExpanded = false; onDisable() },
                         )
                     } else {
                         DropdownMenuItem(
+                            modifier = Modifier.regstarTouchTarget(),
                             text = { Text(stringResource(R.string.worker_pool_enable_worker)) },
                             enabled = item.canEdit,
                             onClick = { menuExpanded = false; onEnable() },
                         )
                     }
                     DropdownMenuItem(
+                        modifier = Modifier.regstarTouchTarget(),
                         text = { Text(stringResource(R.string.worker_pool_delete_worker)) },
                         enabled = item.canDelete,
                         onClick = { menuExpanded = false; onDelete() },
@@ -745,6 +729,8 @@ private fun WorkerPoolItemCardPolished(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 OutlinedButton(
+                    modifier = Modifier.regstarTouchTarget(),
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     onClick = onCheck,
                     enabled = item.canCheck && !isChecking && !isCheckingAll,
                 ) {
@@ -753,7 +739,7 @@ private fun WorkerPoolItemCardPolished(
                     }
                     Text(stringResource(R.string.worker_pool_check_worker))
                 }
-                TextButton(onClick = { detailsExpanded = !detailsExpanded }) {
+                TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = { detailsExpanded = !detailsExpanded }) {
                     Text(stringResource(if (detailsExpanded) R.string.worker_pool_details_hide else R.string.worker_pool_details))
                 }
             }
@@ -763,7 +749,7 @@ private fun WorkerPoolItemCardPolished(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     item.tagLabelResIds.filter { it != R.string.worker_pool_runtime_worker || showActualRuntime }.forEach { tagRes ->
-                        AssistChip(onClick = {}, label = { Text(stringResource(tagRes)) })
+                        RouteDetailBadge(stringResource(tagRes))
                     }
                 }
             }
@@ -825,12 +811,12 @@ private fun LegacyWorkerCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RegstarUiTokens.geometry.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
             Text(
                 stringResource(R.string.cf_worker_pool_legacy_worker),
                 style = MaterialTheme.typography.labelLarge,
@@ -838,6 +824,7 @@ private fun LegacyWorkerCard(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
             OutlinedTextField(
+                shape = RegstarUiTokens.geometry.buttonShape,
                 value = workerDomainText,
                 onValueChange = { onWorkerDomainChange(it.replace("\n", "").replace("\r", "")) },
                 enabled = !isProxyRunning,
@@ -847,32 +834,29 @@ private fun LegacyWorkerCard(
                     .fillMaxWidth()
                     .onFocusChanged { if (!it.isFocused) onWorkerDomainBlur() },
                 singleLine = false,
-                minLines = 2,
+                minLines = 1,
                 maxLines = 3,
             )
+            Spacer(modifier = Modifier.height(RegstarUiTokens.geometry.sm))
             WorkerTransportSelector(workerTransport, !isProxyRunning, onWorkerTransportChange)
             workerNormalizeHint?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.cf_worker_enable))
-                Switch(checked = workerEnabled, enabled = !isProxyRunning, onCheckedChange = onWorkerEnabledChange)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onTestWorker,
-                    enabled = !isProxyRunning && !isDiagRunning,
-                ) {
-                    Text(stringResource(R.string.cf_worker_test))
-                }
-                TextButton(onClick = onOpenWorkerHelp) {
-                    Text(stringResource(R.string.cf_worker_help_link))
-                }
-            }
+            SettingsToggleLine(
+                compactTrack = true,
+                label = stringResource(R.string.cf_worker_enable),
+                checked = workerEnabled,
+                enabled = !isProxyRunning,
+                onCheckedChange = onWorkerEnabledChange,
+            )
+            SettingsSecondaryActionPair(
+                firstLabel = stringResource(R.string.cf_worker_test),
+                secondLabel = stringResource(R.string.cf_worker_help_link),
+                onFirstClick = onTestWorker,
+                onSecondClick = onOpenWorkerHelp,
+                firstEnabled = !isProxyRunning && !isDiagRunning,
+                modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
+            )
         }
     }
 }
@@ -901,40 +885,44 @@ private fun WorkerEditDialog(
     val duplicateUrl = normalizedUrl.isNotBlank() &&
         existingUrls.any { WorkerDomain.normalize(it).equals(normalizedUrl, ignoreCase = true) }
 
-    AlertDialog(
+    RouteDetailDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(titleRes), style = MaterialTheme.typography.titleMedium) },
+        title = { Text(stringResource(titleRes), style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     value = name,
                     onValueChange = { name = it; validationError = null },
                     enabled = !isProxyRunning,
                     label = { Text(stringResource(R.string.worker_pool_worker_name)) },
+                    isError = validationError == WorkerValidationError.EMPTY_NAME,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     value = url,
                     onValueChange = { url = it; validationError = null },
                     enabled = !isProxyRunning,
                     label = { Text(stringResource(R.string.worker_pool_worker_url)) },
+                    isError = duplicateUrl || (validationError != null && validationError != WorkerValidationError.EMPTY_NAME),
                     placeholder = { Text(stringResource(R.string.worker_domain_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (duplicateUrl) {
-                    Text(
+                    RouteDetailNotice(
                         stringResource(R.string.worker_pool_duplicate_url_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
+                        error = true,
+                        announce = true,
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 WorkerTransportSelector(transport, !isProxyRunning, { transport = it })
-                TextButton(onClick = { extraFieldsExpanded = !extraFieldsExpanded }) {
+                TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = { extraFieldsExpanded = !extraFieldsExpanded }) {
                     Text(stringResource(
                         if (extraFieldsExpanded) R.string.worker_screen_a_extra_hide else R.string.worker_screen_a_extra_show,
                     ))
@@ -942,6 +930,7 @@ private fun WorkerEditDialog(
                 AnimatedVisibility(visible = extraFieldsExpanded) {
                     Column {
                         OutlinedTextField(
+                            shape = RegstarUiTokens.geometry.buttonShape,
                             value = priorityText,
                             onValueChange = { priorityText = it.filter { ch -> ch.isDigit() || ch == '-' }; validationError = null },
                             enabled = !isProxyRunning,
@@ -950,33 +939,34 @@ private fun WorkerEditDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(R.string.worker_pool_worker_enabled))
-                            Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = !isProxyRunning)
-                        }
+                        SettingsToggleLine(
+                            compactTrack = true,
+                            label = stringResource(R.string.worker_pool_worker_enabled),
+                            checked = enabled,
+                            onCheckedChange = { enabled = it },
+                            enabled = !isProxyRunning,
+                        )
                     }
                 }
                 validationError?.let { error ->
-                    Text(
-                        when (error) {
+                    RouteDetailNotice(
+                        text = when (error) {
                             WorkerValidationError.EMPTY_NAME -> stringResource(R.string.worker_pool_empty_name)
                             WorkerValidationError.EMPTY_URL,
                             WorkerValidationError.INVALID_URL,
                             -> stringResource(R.string.worker_pool_invalid_url)
                         },
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
+                        error = true,
+                        announce = true,
                     )
                 }
             }
         },
         confirmButton = {
             TextButton(
+                modifier = Modifier.regstarTouchTarget(),
+                shape = RegstarUiTokens.geometry.buttonShape,
                 enabled = !isProxyRunning && !duplicateUrl,
                 onClick = {
                     if (duplicateUrl || isProxyRunning) return@TextButton
@@ -988,7 +978,7 @@ private fun WorkerEditDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = onDismiss) {
                 Text(stringResource(R.string.worker_pool_cancel))
             }
         },
@@ -1018,11 +1008,11 @@ private fun WorkerImportDialog(
         normalized.size == normalized.toSet().size &&
         normalized.none { it in exists } &&
         urls.all { WorkerEndpointValidator.validate(it, it) == null }
-    AlertDialog(
+    RouteDetailDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.worker_screen_a_import), style = MaterialTheme.typography.titleMedium) },
+        title = { Text(stringResource(R.string.worker_screen_a_import), style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     stringResource(R.string.worker_screen_a_import_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -1030,28 +1020,31 @@ private fun WorkerImportDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 WorkerTransportSelector(transport, !proxyRunning, { transport = it })
                 OutlinedTextField(
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     value = text,
                     onValueChange = { text = it; message = null },
                     label = { Text(stringResource(R.string.worker_screen_a_domains)) },
+                    isError = urls.isNotEmpty() && !valid,
                     enabled = !proxyRunning,
                     minLines = 3,
                     maxLines = 7,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (urls.isNotEmpty() && !valid) {
-                    Text(
+                    RouteDetailNotice(
                         stringResource(R.string.worker_screen_a_import_invalid),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
+                        error = true,
+                        announce = true,
                     )
                 }
-                message?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
+                message?.let { RouteDetailNotice(it, error = true, announce = true) }
             }
         },
         confirmButton = {
             TextButton(
+                modifier = Modifier.regstarTouchTarget(),
+                shape = RegstarUiTokens.geometry.buttonShape,
                 enabled = !proxyRunning && valid,
                 onClick = {
                     var accepted = 0
@@ -1067,7 +1060,7 @@ private fun WorkerImportDialog(
                 },
             ) { Text(stringResource(R.string.worker_screen_a_import)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.worker_pool_cancel)) } },
+        dismissButton = { TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = onDismiss) { Text(stringResource(R.string.worker_pool_cancel)) } },
     )
 }
 
@@ -1078,34 +1071,19 @@ private fun WorkerPoolFlowsealDcOnlySection(
     onEnabledChange: (Boolean) -> Unit,
 ) {
     Card(
+        shape = RegstarUiTokens.geometry.shapes.large,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.flowseal_dc_only_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        stringResource(R.string.flowseal_dc_only_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = onEnabledChange,
-                    enabled = !isProxyRunning,
-                )
-            }
+        Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
+            SettingsToggleLine(
+                label = stringResource(R.string.flowseal_dc_only_title),
+                hint = stringResource(R.string.flowseal_dc_only_hint),
+                checked = enabled,
+                onCheckedChange = onEnabledChange,
+                enabled = !isProxyRunning,
+                compactTrack = true,
+            )
             if (enabled) {
                 Text(
                     stringResource(R.string.flowseal_dc_only_active_value, FlowsealDcPreset.FLOWSEAL_DC, FlowsealDcPreset.FLOWSEAL_IP),
@@ -1132,10 +1110,11 @@ private fun WorkerPoolDestinationModeSection(
     onSettingsBlur: () -> Unit,
 ) {
     Card(
+        shape = RegstarUiTokens.geometry.shapes.large,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
             Text(
                 stringResource(R.string.worker_destination_mode_title),
                 style = MaterialTheme.typography.titleSmall,
@@ -1147,51 +1126,33 @@ private fun WorkerPoolDestinationModeSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
             )
-            WorkerDestinationMode.entries.forEach { mode ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = destinationMode == mode,
-                        onClick = { if (!isProxyRunning) onDestinationModeChange(mode) },
-                        enabled = !isProxyRunning,
-                    )
-                    Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
-                        Text(
+            Column(Modifier.fillMaxWidth().selectableGroup()) {
+                WorkerDestinationMode.entries.forEach { mode ->
+                    SettingsChoiceLine(
+                        label = stringResource(
                             when (mode) {
-                                WorkerDestinationMode.PRESERVE_ORIGINAL_DST ->
-                                    stringResource(R.string.worker_destination_mode_preserve)
-                                WorkerDestinationMode.FLOWSEAL_DC_MAP ->
-                                    stringResource(R.string.worker_destination_mode_dc_map)
-                                WorkerDestinationMode.FLOWSEAL_MEDIA_DC4_FIX ->
-                                    stringResource(R.string.worker_destination_mode_media_dc4_fix)
+                                WorkerDestinationMode.PRESERVE_ORIGINAL_DST -> R.string.worker_destination_mode_preserve
+                                WorkerDestinationMode.FLOWSEAL_DC_MAP -> R.string.worker_destination_mode_dc_map
+                                WorkerDestinationMode.FLOWSEAL_MEDIA_DC4_FIX -> R.string.worker_destination_mode_media_dc4_fix
                             },
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+                        ),
+                        selected = destinationMode == mode,
+                        enabled = !isProxyRunning,
+                        onClick = { if (!isProxyRunning) onDestinationModeChange(mode) },
+                    )
                 }
             }
             if (destinationMode == WorkerDestinationMode.FLOWSEAL_MEDIA_DC4_FIX) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.flowseal_media_fix_enabled),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = mediaFixEnabled,
-                        onCheckedChange = onMediaFixEnabledChange,
-                        enabled = !isProxyRunning,
-                    )
-                }
+                SettingsToggleLine(
+                    compactTrack = true,
+                    label = stringResource(R.string.flowseal_media_fix_enabled),
+                    checked = mediaFixEnabled,
+                    onCheckedChange = onMediaFixEnabledChange,
+                    enabled = !isProxyRunning,
+                )
                 OutlinedTextField(
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     value = mediaFixDcText,
                     onValueChange = {
                         if (it.all { ch -> ch.isDigit() }) onMediaFixDcChange(it)
@@ -1206,6 +1167,7 @@ private fun WorkerPoolDestinationModeSection(
                         .onFocusChanged { if (!it.isFocused) onSettingsBlur() },
                 )
                 OutlinedTextField(
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     value = mediaFixIpText,
                     onValueChange = {
                         if (it.all { ch -> ch.isDigit() || ch == '.' }) onMediaFixIpChange(it)
@@ -1239,24 +1201,14 @@ private fun WorkerTransportSelector(
     var helpExpanded by rememberSaveable { mutableStateOf(false) }
     Column {
         Text(stringResource(R.string.worker_transport_label), style = MaterialTheme.typography.labelLarge)
-        WorkerTransport.entries.forEach { option ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
+        Column(Modifier.fillMaxWidth().selectableGroup()) {
+            WorkerTransport.entries.forEach { option ->
+                SettingsChoiceLine(
+                    label = stringResource(if (option == WorkerTransport.CHUNK_RELAY)
+                        R.string.worker_screen_a_chunk_short else R.string.worker_screen_a_legacy_short),
                     selected = transport == option,
-                    onClick = { onChange(option) },
                     enabled = enabled,
-                )
-                Text(
-                    stringResource(
-                        if (option == WorkerTransport.CHUNK_RELAY)
-                            R.string.worker_screen_a_chunk_short
-                        else R.string.worker_screen_a_legacy_short,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
+                    onClick = { onChange(option) },
                 )
             }
         }
@@ -1268,8 +1220,17 @@ private fun WorkerTransportSelector(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        TextButton(onClick = { helpExpanded = !helpExpanded }) {
-            Text(stringResource(if (helpExpanded) R.string.worker_screen_a_help_hide else R.string.worker_screen_a_help_show))
+        TextButton(
+            onClick = { helpExpanded = !helpExpanded },
+            modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
+            shape = RegstarUiTokens.geometry.buttonShape,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            contentPadding = PaddingValues(vertical = RegstarUiTokens.geometry.sm),
+        ) {
+            Text(
+                stringResource(if (helpExpanded) R.string.worker_screen_a_help_hide else R.string.worker_screen_a_help_show),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         AnimatedVisibility(visible = helpExpanded) {
             Text(

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag6_empty">No results for this check</string>
+    <string name="diag6_technical">Technical details</string>
+</resources>

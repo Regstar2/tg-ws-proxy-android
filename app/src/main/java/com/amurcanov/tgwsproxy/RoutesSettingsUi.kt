@@ -1,5 +1,7 @@
 package com.amurcanov.tgwsproxy
 
+import androidx.compose.ui.draw.clip
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -11,27 +13,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,11 +93,7 @@ fun RoutesSettingsScreen(
             )
         }
         RoutesSettingsPage.ADVANCED -> {
-            RoutesSubpageScaffold(
-                titleRes = R.string.routes_overview_advanced_title,
-                onBack = { onPageChange(RoutesSettingsPage.OVERVIEW) },
-                modifier = modifier,
-            ) {
+            Column(modifier = modifier.fillMaxWidth()) {
                 RouteAdvancedDiagnostics(
                     policySnapshot = policySnapshot,
                     reconfigureStatus = reconfigureStatus,
@@ -113,36 +105,6 @@ fun RoutesSettingsScreen(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun RoutesSubpageScaffold(
-    titleRes: Int,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                )
-            }
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        content()
     }
 }
 
@@ -223,6 +185,7 @@ private fun RoutesOverview(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
             OutlinedButton(
+                shape = RegstarUiTokens.geometry.buttonShape,
                 onClick = onApplyRecommendedPreset,
                 enabled = !isProxyRunning,
                 modifier = Modifier.fillMaxWidth(),
@@ -284,23 +247,26 @@ private fun ConnectionModePicker(
         OutlinedButton(
             onClick = { expanded = true },
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = RegstarUiTokens.geometry.minInputHeight),
+            shape = RegstarUiTokens.geometry.buttonShape,
         ) {
             Text(stringResource(connectionMode.displayLabelRes()))
         }
-        androidx.compose.material3.DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            ConnectionMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(mode.displayLabelRes())) },
-                    onClick = {
-                        expanded = false
-                        onConnectionModeChange(mode)
-                    },
-                )
+        SettingsPopupShape {
+            androidx.compose.material3.DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                ConnectionMode.entries.forEach { mode ->
+                    SettingsMenuChoice(
+                        label = stringResource(mode.displayLabelRes()),
+                        current = mode == connectionMode,
+                        onClick = {
+                            expanded = false
+                            onConnectionModeChange(mode)
+                        },
+                    )
+                }
             }
         }
     }
@@ -319,35 +285,26 @@ private fun RouteProfileSummaryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (isConfigured) {
                 Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    stringResource(R.string.routes_profile_configured),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (isConfigured) {
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(stringResource(R.string.routes_profile_configured)) },
-                    )
-                }
-                if (isActiveNow) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(stringResource(R.string.routes_profile_active_now)) },
-                    )
-                }
+            }
+            if (isActiveNow) {
+                Text(
+                    stringResource(R.string.routes_profile_active_now),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             Text(
                 summary,
@@ -356,6 +313,7 @@ private fun RouteProfileSummaryRow(
                 modifier = Modifier.padding(top = 6.dp),
             )
             TextButton(
+                shape = RegstarUiTokens.geometry.buttonShape,
                 onClick = onClick,
                 modifier = Modifier.padding(top = 4.dp),
             ) {
@@ -377,34 +335,16 @@ private fun RoutesNavigationRow(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        ),
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        SettingsNavigationRow(
+            title = title,
+            subtitle = subtitle,
+            onClick = onClick,
+            modifier = Modifier.padding(horizontal = RegstarUiTokens.geometry.cardPadding),
+        )
     }
 }
 
@@ -428,7 +368,7 @@ fun RouteProfileEditor(
     val awgConfigPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val result = AwgWarpConfigStore.importConfig(context, uri)
-            awgConfigReady = result.isSuccess
+            awgConfigReady = AwgWarpConfigStore.hasConfig(context)
             awgImportFailed = result.isFailure
         }
     }
@@ -442,29 +382,20 @@ fun RouteProfileEditor(
                 modifier = Modifier.padding(bottom = 10.dp),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AssistChip(
-                onClick = {},
-                label = {
-                    Text(
-                        stringResource(
-                            if (hasSavedPolicy) {
-                                R.string.route_policy_saved_policy_badge
-                            } else {
-                                R.string.route_policy_default_policy_badge
-                            },
-                        ),
-                    )
-                },
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                stringResource(
+                    if (hasSavedPolicy) R.string.route_policy_saved_policy_badge
+                    else R.string.route_policy_default_policy_badge,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (isCurrentProfile) {
-                Spacer(modifier = Modifier.width(6.dp))
-                AssistChip(
-                    onClick = {},
-                    label = { Text(stringResource(R.string.routes_profile_active_now)) },
+                Text(
+                    stringResource(R.string.routes_profile_active_now),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -491,13 +422,13 @@ fun RouteProfileEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                containerColor = MaterialTheme.colorScheme.surface,
             ),
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
@@ -525,6 +456,7 @@ fun RouteProfileEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedButton(
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     onClick = { awgConfigPicker.launch(arrayOf("*/*")) },
                     enabled = controlsEnabled,
                     modifier = Modifier.fillMaxWidth(),
@@ -533,6 +465,7 @@ fun RouteProfileEditor(
                 }
                 if (awgConfigReady) {
                     TextButton(
+                        shape = RegstarUiTokens.geometry.buttonShape,
                         onClick = {
                             awgConfigReady = !AwgWarpConfigStore.remove(context)
                             awgImportFailed = false
@@ -552,8 +485,9 @@ fun RouteProfileEditor(
             enabled = controlsEnabled,
         ) { close ->
             normalizedPolicy.enabledRoutesInOrder().forEach { route ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(route.labelRes())) },
+                SettingsMenuChoice(
+                    label = stringResource(route.labelRes()),
+                    current = route == normalizedPolicy.preferredRoute,
                     onClick = {
                         onPolicyChange(NetworkRoutePolicyEditor.setPreferredRoute(normalizedPolicy, route))
                         close()
@@ -567,8 +501,9 @@ fun RouteProfileEditor(
             enabled = controlsEnabled,
         ) { close ->
             AutoStrategy.entries.forEach { strategy ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(strategy.displayLabelRes())) },
+                SettingsMenuChoice(
+                    label = stringResource(strategy.displayLabelRes()),
+                    current = strategy == normalizedPolicy.autoStrategy,
                     onClick = {
                         onPolicyChange(normalizedPolicy.copy(autoStrategy = strategy))
                         close()
@@ -576,29 +511,15 @@ fun RouteProfileEditor(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.route_policy_allow_fallback),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    stringResource(R.string.route_policy_allow_fallback_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = normalizedPolicy.allowFallback,
-                enabled = controlsEnabled,
-                onCheckedChange = { onPolicyChange(normalizedPolicy.copy(allowFallback = it)) },
-            )
-        }
+        SettingsToggleLine(
+            label = stringResource(R.string.route_policy_allow_fallback),
+            hint = stringResource(R.string.route_policy_allow_fallback_hint),
+            checked = normalizedPolicy.allowFallback,
+            enabled = controlsEnabled,
+            onCheckedChange = { onPolicyChange(normalizedPolicy.copy(allowFallback = it)) },
+        )
         OutlinedButton(
+            shape = RegstarUiTokens.geometry.buttonShape,
             onClick = onResetPolicy,
             enabled = controlsEnabled && hasSavedPolicy,
             colors = ButtonDefaults.outlinedButtonColors(),
@@ -654,12 +575,12 @@ private fun RoutesSectionCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding)) {
             Text(
                 stringResource(titleRes),
                 style = MaterialTheme.typography.titleSmall,
@@ -678,25 +599,13 @@ private fun RouteToggleRow(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(route.labelRes()), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(route.hintRes()),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = onCheckedChange,
-        )
-    }
+    SettingsToggleLine(
+        label = stringResource(route.labelRes()),
+        hint = stringResource(route.hintRes()),
+        checked = checked,
+        enabled = enabled,
+        onCheckedChange = onCheckedChange,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -715,6 +624,7 @@ private fun RouteDropdown(
     ) {
         OutlinedTextField(
             value = value,
+            shape = RegstarUiTokens.geometry.buttonShape,
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
@@ -722,13 +632,16 @@ private fun RouteDropdown(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor()
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .heightIn(min = RegstarUiTokens.geometry.minInputHeight),
         )
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            content { expanded = false }
+        SettingsPopupShape {
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                content { expanded = false }
+            }
         }
     }
 }

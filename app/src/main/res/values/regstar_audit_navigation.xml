@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audit_settings_proxy_type">Proxy type</string>
+    <string name="audit_warp_profile_details">AWG/WARP profile</string>
+    <string name="audit_routes_reset_profile_question">Restore the default routes for the “%1$s” profile?</string>
+    <string name="audit_diagnostics_route_not_selected">No route selected</string>
+    <string name="audit_diagnostics_supported">Supported</string>
+    <string name="audit_diagnostics_limited">Partially supported</string>
+    <string name="audit_diagnostics_unsupported">Not supported</string>
+    <string name="audit_diagnostics_unavailable">Status unavailable</string>
+    <string name="audit_diagnostics_running">Running</string>
+    <string name="audit_diagnostics_starting">Starting</string>
+    <string name="audit_diagnostics_stopped">Stopped</string>
+    <string name="audit_diagnostics_disabled">Disabled</string>
+    <string name="audit_diagnostics_local_listener">Local listener only</string>
+    <string name="audit_diagnostics_outbound_ready">Route configured</string>
+    <string name="audit_diagnostics_no_error">No error recorded</string>
+    <string name="audit_diagnostics_unknown_error">Unrecognized error. See the report for the code.</string>
+    <string name="audit_diagnostics_runtime_error">Proxy runtime error</string>
+    <string name="audit_diagnostics_port_in_use">The port is already in use</string>
+    <string name="audit_diagnostics_invalid_secret">Invalid proxy secret</string>
+    <string name="audit_diagnostics_awaiting_connection">Waiting for a connection</string>
+    <string name="audit_diagnostics_reason_connected">Connection was established</string>
+    <string name="audit_diagnostics_reason_closed">Connection closed</string>
+    <string name="audit_diagnostics_last_error">Last error</string>
+    <string name="audit_cloudflare_domains">CF domains</string>
+    <string name="audit_cloudflare_worker">Worker</string>
+    <string name="audit_diagnostics_individual_checks">Individual checks</string>
+    <string name="audit_diagnostics_expanded">Expanded</string>
+    <string name="audit_diagnostics_collapsed">Collapsed</string>
+    <string name="audit_diagnostics_passed_count">Passed: %1$d of %2$d</string>
+</resources>

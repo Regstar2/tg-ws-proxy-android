@@ -19,7 +19,6 @@
     <string name="start_proxy">Включить прокси</string>
     <string name="stop_proxy">Выключить прокси</string>
     <string name="apply_telegram">Применить в Telegram</string>
-    <string name="apply_telegram_disabled_hint">Сначала включите прокси, затем примените его в Telegram.</string>
     <string name="copy_proxy_link">Скопировать ссылку прокси</string>
     <string name="socks5_link_copied">Ссылка SOCKS5 скопирована</string>
     <string name="socks5_link_unavailable">Ссылка SOCKS5 недоступна: проверьте порт.</string>
@@ -32,6 +31,7 @@
     <string name="section_cloudflare">Cloudflare</string>
     <string name="section_logs">Логи</string>
     <string name="section_appearance">Внешний вид</string>
+    <string name="section_autostart">Автозапуск</string>
     <string name="section_diagnostics">Диагностика</string>
     <string name="settings_proxy_running_banner">Прокси работает. Остановите прокси, чтобы изменить параметры подключения и маршрутов.</string>
     <string name="settings_connection_locked">Порт, адреса прослушивания и размер пула заблокированы, пока прокси работает.</string>
@@ -94,7 +94,7 @@
     <string name="cf_domain_list_filter_cooldown">Cooldown</string>
     <string name="cf_domain_list_filter_unchecked">Unchecked</string>
     <string name="settings_section_diagnostics_logs_title">Диагностика и логи</string>
-    <string name="settings_section_diagnostics_logs_subtitle">Проверки, runtime logs, экспорт</string>
+    <string name="settings_section_diagnostics_logs_subtitle">Проверки, журналы и экспорт</string>
     <string name="settings_section_app_title">Приложение</string>
     <string name="settings_section_app_subtitle">Уведомления, тема, язык</string>
     <string name="settings_network_label">Сеть</string>
@@ -277,8 +277,8 @@
     <string name="cf_domains_cooldown_reset_done">Cooldown CF-доменов сброшен</string>
     <string name="cf_domains_invalid_entries">Некорректные домены: %1$s</string>
     <string name="logs_enabled_title">Ведение логов</string>
-    <string name="logs_enabled_hint_on">Logcat читается в окно runtime-логов.</string>
-    <string name="logs_enabled_hint_off">Сбор runtime-логов остановлен.</string>
+    <string name="logs_enabled_hint_on">Новые записи появляются в журнале работы.</string>
+    <string name="logs_enabled_hint_off">Журнал работы не собирает новые записи.</string>
     <string name="report_folder_button">Папка для логов</string>
     <string name="report_folder_not_selected">Папка для логов не выбрана</string>
     <string name="report_folder_selected">Папка для логов выбрана</string>
@@ -304,6 +304,7 @@
     <string name="logs_empty">Логи появятся здесь после запуска прокси.</string>
     <string name="logs_disabled">Ведение логов выключено.</string>
     <string name="persistent_logs_title">Постоянные логи</string>
+    <string name="persistent_logs_recording_title">Сохранять между запусками</string>
     <string name="persistent_logs_enabled_hint">Важные события сохраняются во внутреннюю память.</string>
     <string name="persistent_logs_disabled_hint">Постоянное логирование выключено.</string>
     <string name="persistent_logs_size">Размер сохранённых логов: %1$s</string>
@@ -756,9 +757,9 @@
     <string name="tips_cf">CF proxy использует WebSocket-хосты kws*.domain. Встроенные и upstream-домены для проверки; для постоянного использования лучше свой домен.</string>
     <string name="tips_notification">Android требует foreground-уведомление, пока прокси работает. Его можно сделать компактным или минимальным и управлять прокси из действий уведомления.</string>
     <string name="adaptive_stats_empty">Статистика появится после первых подключений.</string>
-    <string name="logs_empty_state">Runtime logs пока пусты. Запустите прокси или включите диагностику.</string>
-    <string name="logs_dialog_title">Runtime logs</string>
-    <string name="logs_show_runtime">Показать runtime logs</string>
+    <string name="logs_empty_state">Журнал пока пуст. Запустите прокси или включите диагностику.</string>
+    <string name="logs_dialog_title">Журнал работы</string>
+    <string name="logs_show_runtime">Открыть журнал</string>
     <string name="cf_show_details">Показать детали</string>
     <string name="cf_hide_details">Скрыть детали</string>
     <string name="diag_probe_all">Проверить всё</string>
@@ -935,7 +936,6 @@
     <string name="proxy_frontend_socks5_subtitle">Стабильный режим совместимости</string>
     <string name="proxy_frontend_mtproto_title">MTProto Proxy</string>
     <string name="proxy_frontend_mtproto_subtitle">Основной режим Telegram-прокси</string>
-    <string name="mtproto_experimental_warning">MTProto использует общий локальный порт и умеет создавать Telegram-ссылку прокси. SOCKS5/WS остаётся резервным режимом совместимости.</string>
     <string name="mtproto_local_host_label">Локальный адрес</string>
     <string name="mtproto_local_port_label">Локальный порт</string>
     <string name="mtproto_fake_tls_domain_label">Маскирующий домен</string>

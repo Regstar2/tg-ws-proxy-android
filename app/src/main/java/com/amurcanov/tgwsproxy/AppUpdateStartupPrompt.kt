@@ -1,19 +1,15 @@
 package com.amurcanov.tgwsproxy
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
 import android.util.Log
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -25,10 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
 
@@ -77,7 +70,16 @@ internal fun AppUpdateStartupPrompt(enabledForLaunch: Boolean) {
     val available = release ?: return
     val size = AppUpdateAssetSelector.select(available, android.os.Build.SUPPORTED_ABIS.orEmpty().toList())?.apk?.size ?: return
 
+    val themeMode = appContext.getSharedPreferences("ProxyPrefs", Context.MODE_PRIVATE)
+        .getString("theme_mode", "System")
+    val dark = when (themeMode) {
+        "Light" -> false
+        "Dark" -> true
+        else -> isSystemInDarkTheme()
+    }
+
     UpdateAvailableDialog(
+        colors = RegstarUiTokens.palette(dark).colors,
         tagName = available.tagName,
         apkSize = size,
         onDismiss = {
@@ -122,40 +124,35 @@ internal fun UpdateAvailableDialog(
     onLater: () -> Unit,
     onDownload: () -> Unit,
     onDisableReminders: () -> Unit,
+    colors: ColorScheme = MaterialTheme.colorScheme,
 ) {
-    AlertDialog(
+    val g = RegstarUiTokens.geometry
+    RegstarSupportDialog(
+        colors = colors,
+        title = stringResource(R.string.update_prompt_title, tagName),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.update_prompt_title, tagName)) },
-        text = { Text(stringResource(R.string.update_prompt_subtitle, apkSize / 1048576.0)) },
-        confirmButton = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onLater) {
-                        Text(stringResource(R.string.update_later))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = onDownload) {
-                        Text(stringResource(R.string.update_download_install))
-                    }
+        actions = {
+            RegstarSupportActions { target ->
+                TextButton(onClick = onLater, modifier = target, shape = g.buttonShape) {
+                    Text(stringResource(R.string.update_later))
                 }
-                Spacer(Modifier.height(8.dp))
+                Button(onClick = onDownload, modifier = target, shape = g.buttonShape) {
+                    Text(stringResource(R.string.update_download_install))
+                }
                 TextButton(
                     onClick = onDisableReminders,
+                    modifier = target,
+                    shape = g.buttonShape,
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 ) { Text(stringResource(R.string.update_disable_reminders)) }
             }
         },
-        icon = null,
-    )
+    ) {
+        Text(stringResource(R.string.update_prompt_subtitle, apkSize / 1048576.0),
+            style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 private fun Context.findUpdateHostActivity(): Activity? {

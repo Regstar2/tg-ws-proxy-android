@@ -88,11 +88,11 @@
     <string name="awg_warp_stage_connection">Проверка соединения</string>
     <string name="awg_warp_stage_saving">Сохранение</string>
 
-    <string name="warp_bootstrap_settings_title">Создание WARP-профилей</string>
-    <string name="warp_bootstrap_settings_hint">Bootstrap Worker используются только для регистрации Consumer WARP, когда существующий AWG-профиль и прямой API недоступны. Для Telegram proxy traffic они не используются.</string>
-    <string name="warp_bootstrap_builtin_toggle">Использовать встроенные bootstrap Worker</string>
-    <string name="warp_bootstrap_builtin_hint">Разрешить встроенный provisioning-пул проекта как последний fallback.</string>
-    <string name="warp_bootstrap_custom_workers_count">Пользовательские bootstrap Worker: %1$d</string>
+    <string name="warp_bootstrap_settings_title">Резервные Worker для регистрации</string>
+    <string name="warp_bootstrap_settings_hint">Только для регистрации WARP, если недоступны профиль AWG и прямое подключение к API. Трафик Telegram через эти Worker не идёт.</string>
+    <string name="warp_bootstrap_builtin_toggle">Встроенные Worker</string>
+    <string name="warp_bootstrap_builtin_hint">Использовать пул проекта в последнюю очередь.</string>
+    <string name="warp_bootstrap_custom_workers_count">Свои Worker: %1$d</string>
     <string name="warp_bootstrap_worker_url">URL Worker</string>
     <string name="warp_bootstrap_worker_url_hint">https://example.workers.dev</string>
     <string name="warp_bootstrap_add_worker">Добавить Worker</string>
@@ -109,4 +109,6 @@
     <string name="warp_bootstrap_worker_status_failed">Проверка не пройдена</string>
     <string name="warp_bootstrap_worker_last_checked">Последняя проверка: %1$s</string>
     <string name="warp_bootstrap_worker_last_error">Последняя ошибка: %1$s</string>
+    <string name="awg_warp_active_profile_picker">Используемый профиль WARP</string>
+    <string name="awg_warp_registration_section_title">Регистрация WARP</string>
 </resources>

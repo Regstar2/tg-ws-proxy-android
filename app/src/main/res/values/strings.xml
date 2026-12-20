@@ -19,7 +19,6 @@
     <string name="start_proxy">Start proxy</string>
     <string name="stop_proxy">Stop proxy</string>
     <string name="apply_telegram">Apply in Telegram</string>
-    <string name="apply_telegram_disabled_hint">Start the proxy first, then apply it in Telegram.</string>
     <string name="copy_proxy_link">Copy proxy link</string>
     <string name="socks5_link_copied">SOCKS5 proxy link copied</string>
     <string name="socks5_link_unavailable">SOCKS5 proxy link is unavailable: check the port.</string>
@@ -32,6 +31,7 @@
     <string name="section_cloudflare">Cloudflare</string>
     <string name="section_logs">Logs</string>
     <string name="section_appearance">Appearance</string>
+    <string name="section_autostart">Autostart</string>
     <string name="section_diagnostics">Diagnostics</string>
     <string name="settings_proxy_running_banner">Proxy is running. Stop the proxy to change connection and route settings.</string>
     <string name="settings_connection_locked">Port, listen addresses and pool size are locked while the proxy is running.</string>
@@ -304,6 +304,7 @@
     <string name="logs_empty">Logs will appear here after the proxy starts.</string>
     <string name="logs_disabled">Log collection is disabled.</string>
     <string name="persistent_logs_title">Persistent logs</string>
+    <string name="persistent_logs_recording_title">Keep logs between launches</string>
     <string name="persistent_logs_enabled_hint">Important events are saved to internal storage.</string>
     <string name="persistent_logs_disabled_hint">Persistent logging is off.</string>
     <string name="persistent_logs_size">Stored logs size: %1$s</string>
@@ -758,7 +759,7 @@
     <string name="adaptive_stats_empty">Route statistics will appear after the first connections.</string>
     <string name="logs_empty_state">Runtime logs are empty. Start the proxy or enable diagnostics.</string>
     <string name="logs_dialog_title">Runtime logs</string>
-    <string name="logs_show_runtime">Show runtime logs</string>
+    <string name="logs_show_runtime">Open log</string>
     <string name="cf_show_details">Show details</string>
     <string name="cf_hide_details">Hide details</string>
     <string name="diag_probe_all">Test all routes</string>
@@ -932,7 +933,6 @@
     <string name="proxy_frontend_socks5_subtitle">Stable compatibility frontend</string>
     <string name="proxy_frontend_mtproto_title">MTProto Proxy</string>
     <string name="proxy_frontend_mtproto_subtitle">Default Telegram proxy frontend</string>
-    <string name="mtproto_experimental_warning">MTProto uses the shared local port and can publish a Telegram proxy link. SOCKS5/WS remains available as a compatibility fallback.</string>
     <string name="mtproto_local_host_label">Local host</string>
     <string name="mtproto_local_port_label">Local port</string>
     <string name="mtproto_fake_tls_domain_label">Masking domain</string>

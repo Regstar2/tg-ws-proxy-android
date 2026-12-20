@@ -1,5 +1,17 @@
 package com.amurcanov.tgwsproxy
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTheme
+import com.amurcanov.tgwsproxy.ui.theme.regstarTouchTarget
+
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,32 +37,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -146,34 +149,36 @@ private fun UpdateActivityContent(onBack: () -> Unit, autoDownload: Boolean, qui
         "Dark" -> true
         else -> isSystemInDarkTheme()
     }
-    val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dark -> dynamicDarkColorScheme(context)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-    MaterialTheme(colorScheme = colorScheme) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text(stringResource(R.string.update_title)) },
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.update_back))
-                            }
-                        },
-                    )
-                },
-            ) { padding ->
-                UpdateScreen(Modifier.fillMaxSize().padding(padding), autoDownload, quickHandoff)
+    val palette = RegstarUiTokens.palette(dark)
+    RegstarUiTheme(dark = dark) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                RegstarSupportTopBar(
+                    title = stringResource(R.string.update_title),
+                    backLabel = stringResource(R.string.update_back),
+                    onBack = onBack,
+                )
+            },
+        ) { padding ->
+            Box(
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                UpdateScreen(Modifier.widthIn(max = 600.dp).fillMaxSize(), autoDownload, quickHandoff, palette.success)
             }
         }
     }
 }
 
 @Composable
-private fun UpdateScreen(modifier: Modifier, autoDownload: Boolean, quickHandoff: Boolean) {
+private fun UpdateScreen(
+    modifier: Modifier,
+    autoDownload: Boolean,
+    quickHandoff: Boolean,
+    successColor: Color,
+) {
+    val g = RegstarUiTokens.geometry
     val context = LocalContext.current
     val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
@@ -378,23 +383,33 @@ private fun UpdateScreen(modifier: Modifier, autoDownload: Boolean, quickHandoff
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             if (sourceRelease != null) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.update_installed_short), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(8.dp))
-                    Text(installed.name, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Text(stringResource(R.string.update_code_short, installed.code),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val installedLabel = stringResource(R.string.update_installed_short)
+                    val codeLabel = stringResource(R.string.update_code_short, installed.code)
+                    if (maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f) {
+                        Column(verticalArrangement = Arrangement.spacedBy(g.xs)) {
+                            Text(installedLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(installed.name, fontWeight = FontWeight.SemiBold)
+                            Text(codeLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(g.sm),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(installedLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(installed.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            Text(codeLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(g.cardRadius),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+                    containerColor = MaterialTheme.colorScheme.surface
                 ),
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.padding(g.cardPadding)) {
                     val statusLabel = when (state) {
                         UpdateState.Checking -> R.string.update_status_checking
                         UpdateState.Current -> R.string.update_status_current_short
@@ -409,11 +424,14 @@ private fun UpdateScreen(modifier: Modifier, autoDownload: Boolean, quickHandoff
                         is UpdateState.Failed -> R.string.update_failed_short
                     }
                     val color = when (state) {
-                        UpdateState.Current, is UpdateState.Ready -> MaterialTheme.colorScheme.tertiary
+                        UpdateState.Current, is UpdateState.Ready -> successColor
                         is UpdateState.Failed -> MaterialTheme.colorScheme.error
                         else -> MaterialTheme.colorScheme.primary
                     }
-                    Text(stringResource(statusLabel), style = MaterialTheme.typography.labelLarge, color = color)
+                    Text(
+                        stringResource(statusLabel), style = MaterialTheme.typography.titleMedium, color = color,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         verticalAlignment = Alignment.Top,
@@ -435,17 +453,18 @@ private fun UpdateScreen(modifier: Modifier, autoDownload: Boolean, quickHandoff
                                 }
                             }
                         }
-                        IconButton(
+                        RegstarSupportActionIcon(
+                            icon = Icons.Default.OpenInNew,
+                            label = stringResource(R.string.update_open_release),
                             onClick = { openOfficialRelease(context, sourceRelease?.tagName) },
-                        ) {
-                            Icon(Icons.Default.OpenInNew, contentDescription = stringResource(R.string.update_open_release))
-                        }
+                        )
                     }
                     when (val current = state) {
                         is UpdateState.Available -> {
                             Divider(modifier = Modifier.padding(top = 24.dp))
                             TextButton(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
+                                shape = g.buttonShape,
                                 onClick = { notesExpanded = !notesExpanded },
                             ) {
                                 Text(stringResource(R.string.update_release_notes_title), modifier = Modifier.weight(1f))
@@ -569,8 +588,8 @@ private fun UpdateScreen(modifier: Modifier, autoDownload: Boolean, quickHandoff
                     }
                 },
                 enabled = buttonEnabled,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
+                shape = g.buttonShape,
             ) {
                 if (state is UpdateState.Available) {
                     Icon(Icons.Default.Download, contentDescription = null)
@@ -583,22 +602,28 @@ private fun UpdateScreen(modifier: Modifier, autoDownload: Boolean, quickHandoff
 
     val ready = state as? UpdateState.Ready
     if (askInstall && ready != null) {
-        AlertDialog(
+        RegstarSupportDialog(
+            colors = MaterialTheme.colorScheme,
+            title = stringResource(R.string.update_install_title),
             onDismissRequest = { askInstall = false },
-            title = { Text(stringResource(R.string.update_install_title)) },
-            text = { Text(stringResource(R.string.update_install_warning)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    askInstall = false
-                    openInstaller(ready.release, ready.file)
-                }) { Text(stringResource(R.string.update_install_now)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { askInstall = false }) {
-                    Text(stringResource(R.string.update_later))
+            actions = {
+                RegstarSupportActions { target ->
+                    TextButton(onClick = { askInstall = false }, modifier = target, shape = g.buttonShape) {
+                        Text(stringResource(R.string.update_later))
+                    }
+                    Button(
+                        onClick = {
+                            askInstall = false
+                            openInstaller(ready.release, ready.file)
+                        },
+                        modifier = target,
+                        shape = g.buttonShape,
+                    ) { Text(stringResource(R.string.update_install_now)) }
                 }
             },
-        )
+        ) {
+            Text(stringResource(R.string.update_install_warning), style = MaterialTheme.typography.bodyLarge)
+        }
     }
 }
 

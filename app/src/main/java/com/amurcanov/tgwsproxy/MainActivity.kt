@@ -22,11 +22,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,11 +53,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTheme
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
+import com.amurcanov.tgwsproxy.ui.theme.regstarTouchTarget
 import com.amurcanov.tgwsproxy.diagnostics.DiagnosticReportEvent
 import com.amurcanov.tgwsproxy.diagnostics.DiagnosticReportUiContext
+import com.amurcanov.tgwsproxy.diagnostics.DiagnosticsCheckAllBar
 import com.amurcanov.tgwsproxy.diagnostics.DiagnosticsScreen
 import com.amurcanov.tgwsproxy.diagnostics.DiagnosticsViewModel
 import com.amurcanov.tgwsproxy.diagnostics.RuntimeRouteUiModel
@@ -204,7 +208,6 @@ class MainActivity : ComponentActivity() {
         
         setContent {
             val prefs = remember { getSharedPreferences("ProxyPrefs", Context.MODE_PRIVATE) }
-            val context = LocalContext.current
             var themeModeName by rememberSaveable {
                 mutableStateOf(prefs.getString("theme_mode", ThemeMode.System.name) ?: ThemeMode.System.name)
             }
@@ -220,16 +223,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.Dark -> true
             }
 
-            // Dynamic colors logic for Android 12+ (Material You)
-            val colorScheme = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                    if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-                }
-                isDarkTheme -> darkColorScheme()
-                else -> lightColorScheme()
-            }
-
-            MaterialTheme(colorScheme = colorScheme) {
+            RegstarUiTheme(dark = isDarkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -374,6 +368,7 @@ private fun ProxyScreen(
         showOnboarding = false
     }
     var currentPage by rememberSaveable { mutableStateOf(ProxyScreenPage.Main) }
+    var diagnosticsReturnsToSettings by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openMainRequest) {
         if (openMainRequest > 0) {
             currentPage = ProxyScreenPage.Main
@@ -849,18 +844,29 @@ private fun ProxyScreen(
         }
     }
 
-    BackHandler(enabled = currentPage == ProxyScreenPage.Diagnostics && !hasOpenModal) {
-        currentPage = ProxyScreenPage.Main
+    fun openRouteDiagnostics() {
+        diagnosticsReturnsToSettings = currentPage == ProxyScreenPage.Settings
+        currentPage = ProxyScreenPage.Diagnostics
         coroutineScope.launch { screenScroll.scrollTo(0) }
     }
 
-    BackHandler(enabled = currentPage == ProxyScreenPage.Settings && !hasOpenModal) {
+    fun navigateBackFromDiagnostics() {
+        currentPage = if (diagnosticsReturnsToSettings) ProxyScreenPage.Settings else ProxyScreenPage.Main
+        coroutineScope.launch { screenScroll.scrollTo(0) }
+    }
+
+    BackHandler(enabled = currentPage == ProxyScreenPage.Diagnostics && !hasOpenModal) {
+        navigateBackFromDiagnostics()
+    }
+
+    fun navigateBackFromSettings() {
+        val cloudflareParentPage = cloudflareSettingsPage.parentPage()
         when {
             settingsPage == SettingsPage.ROUTES && routesSettingsPage != RoutesSettingsPage.OVERVIEW -> {
                 routesSettingsPage = RoutesSettingsPage.OVERVIEW
             }
-            settingsPage == SettingsPage.CLOUDFLARE && cloudflareSettingsPage != CloudflareSettingsPage.OVERVIEW -> {
-                cloudflareSettingsPage = CloudflareSettingsPage.OVERVIEW
+            settingsPage == SettingsPage.CLOUDFLARE && cloudflareParentPage != null -> {
+                cloudflareSettingsPage = cloudflareParentPage
             }
             settingsPage != SettingsPage.HOME -> {
                 settingsPage = SettingsPage.HOME
@@ -870,6 +876,10 @@ private fun ProxyScreen(
             }
         }
         coroutineScope.launch { screenScroll.scrollTo(0) }
+    }
+
+    BackHandler(enabled = currentPage == ProxyScreenPage.Settings && !hasOpenModal) {
+        navigateBackFromSettings()
     }
 
     BackHandler(enabled = currentPage == ProxyScreenPage.Main && !hasOpenModal) {
@@ -1583,113 +1593,151 @@ private fun ProxyScreen(
         context.startActivity(Intent.createChooser(intent, context.getString(R.string.mtproto_link_share_title)))
     }
 
+    val overview = currentPage == ProxyScreenPage.Main
+    val overviewPalette = RegstarUiTokens.palette(
+        when (themeMode) {
+            ThemeMode.System -> isSystemInDarkTheme()
+            ThemeMode.Light -> false
+            ThemeMode.Dark -> true
+        },
+    )
+    val overviewScheme = overviewPalette.colors
+    val isCfDomainList = currentPage == ProxyScreenPage.Settings &&
+        settingsPage == SettingsPage.CLOUDFLARE && cloudflareSettingsPage == CloudflareSettingsPage.DOMAIN_LIST
+    val showTopActions = overview || (currentPage == ProxyScreenPage.Settings && settingsPage == SettingsPage.HOME)
+    val topActions: @Composable RowScope.() -> Unit = {
+        IconButton(modifier = Modifier.regstarTouchTarget().clip(RegstarUiTokens.geometry.buttonShape), onClick = { showTipsModal = true }) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                contentDescription = stringResource(R.string.action_tips),
+                tint = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        IconButton(modifier = Modifier.regstarTouchTarget().clip(RegstarUiTokens.geometry.buttonShape), onClick = { showInfoModal = true }) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = stringResource(R.string.action_info),
+                tint = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        if (overview) {
+            IconButton(modifier = Modifier.regstarTouchTarget().clip(RegstarUiTokens.geometry.buttonShape), onClick = {
+                currentPage = ProxyScreenPage.Settings
+                settingsPage = SettingsPage.HOME
+            }) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.action_settings),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+
+    val backNavigation: (@Composable () -> Unit)? = if (overview) null else {
+        {
+            IconButton(
+                modifier = Modifier.regstarTouchTarget().clip(RegstarUiTokens.geometry.buttonShape),
+                onClick = {
+                    if (!hasOpenModal) {
+                        if (currentPage == ProxyScreenPage.Settings) {
+                            navigateBackFromSettings()
+                        } else {
+                            navigateBackFromDiagnostics()
+                        }
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                )
+            }
+        }
+    }
+    val warpProfilesState = if (
+        currentPage == ProxyScreenPage.Settings &&
+        settingsPage == SettingsPage.CLOUDFLARE &&
+        cloudflareSettingsPage == CloudflareSettingsPage.AWG_WARP_PROFILES
+    ) {
+        rememberAwgWarpProfilesUiState(isProxyRunning = isRunning)
+    } else null
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when (currentPage) {
-                            ProxyScreenPage.Settings -> stringResource(R.string.screen_settings_title)
-                            ProxyScreenPage.Diagnostics -> stringResource(R.string.diagnostics_title)
-                            ProxyScreenPage.Main -> stringResource(R.string.screen_main_title)
-                        },
-                        fontWeight = FontWeight.SemiBold
+            RegstarScreenTopBar(
+                title = when (currentPage) {
+                    ProxyScreenPage.Settings -> stringResource(
+                        settingsPage.toolbarTitleRes(
+                            routesPage = routesSettingsPage,
+                            cloudflarePage = cloudflareSettingsPage,
+                        ),
                     )
+                    ProxyScreenPage.Diagnostics -> stringResource(R.string.diagnostics_title)
+                    ProxyScreenPage.Main -> stringResource(R.string.screen_main_title)
                 },
-                navigationIcon = {
-                    if (currentPage == ProxyScreenPage.Settings || currentPage == ProxyScreenPage.Diagnostics) {
-                        IconButton(onClick = {
-                            when {
-                                currentPage == ProxyScreenPage.Settings &&
-                                    settingsPage == SettingsPage.ROUTES &&
-                                    routesSettingsPage != RoutesSettingsPage.OVERVIEW -> {
-                                    routesSettingsPage = RoutesSettingsPage.OVERVIEW
-                                }
-                                currentPage == ProxyScreenPage.Settings &&
-                                    settingsPage == SettingsPage.CLOUDFLARE &&
-                                    cloudflareSettingsPage != CloudflareSettingsPage.OVERVIEW -> {
-                                    cloudflareSettingsPage = CloudflareSettingsPage.OVERVIEW
-                                }
-                                currentPage == ProxyScreenPage.Settings && settingsPage != SettingsPage.HOME -> {
-                                    settingsPage = SettingsPage.HOME
-                                }
-                                else -> {
-                                    currentPage = ProxyScreenPage.Main
-                                }
-                            }
-                            coroutineScope.launch { screenScroll.scrollTo(0) }
-                        }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.action_back),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showTipsModal = true }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                            contentDescription = stringResource(R.string.action_tips),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(onClick = { showInfoModal = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = stringResource(R.string.action_info),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    if (currentPage == ProxyScreenPage.Main || currentPage == ProxyScreenPage.Diagnostics) {
-                        IconButton(onClick = {
-                            currentPage = ProxyScreenPage.Settings
-                            settingsPage = SettingsPage.HOME
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = stringResource(R.string.action_settings),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    actionIconContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                navigation = backNavigation,
+                actions = topActions.takeIf { showTopActions },
             )
         },
-        containerColor = MaterialTheme.colorScheme.background
+        bottomBar = {
+            if (overview) {
+                HomeProxyActions(
+                    palette = overviewPalette, running = isRunning,
+                    onToggle = { if (isRunning) stopProxyAction() else startProxyAction() },
+                    onApply = applyInTelegramAction,
+                )
+            } else if (currentPage == ProxyScreenPage.Diagnostics) {
+                MaterialTheme(
+                    colorScheme = overviewScheme,
+                    typography = RegstarUiTokens.type.material,
+                    shapes = RegstarUiTokens.geometry.shapes,
+                ) {
+                    DiagnosticsCheckAllBar(
+                        isChecking = diagnosticsScreenState.isChecking,
+                        onCheckAll = ::runDiagnosticsAll,
+                    )
+                }
+            } else if (warpProfilesState != null) {
+                MaterialTheme(
+                    colorScheme = overviewScheme,
+                    typography = RegstarUiTokens.type.material,
+                    shapes = RegstarUiTokens.geometry.shapes,
+                ) {
+                    AwgWarpCreateProfileActions(
+                        isProxyRunning = isRunning,
+                        importBusy = warpProfilesState.importBusy,
+                        onImport = warpProfilesState.onImport,
+                        onCreate = { cloudflareSettingsPage = CloudflareSettingsPage.AWG_WARP_CREATE },
+                    )
+                }
+            }
+        },
+        containerColor = overviewScheme.background
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
             contentAlignment = Alignment.Center
         ) {
-            // Constrain content width for tablets to look good anywhere
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 600.dp)
-                    .padding(horizontal = 24.dp, vertical = 24.dp)
-                    .verticalScroll(screenScroll),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top // Push top fields higher
-            ) {
-                if (currentPage == ProxyScreenPage.Main) {
-                    ProxyAddressCard(
-                        proxyAddress = proxyAddress,
-                        isRunning = isRunning,
-                        activeModeLabel = activePolicyChipText,
-                        onCopyLink = copyProxyTelegramLinkAction,
-                    )
-
-                    if (notificationPrefs.showMetricsInApp) {
-                        Spacer(modifier = Modifier.height(12.dp))
+            if (overview) {
+                RegstarOverviewLayout(
+                    colors = overviewScheme,
+                    scrollState = screenScroll,
+                    showResult = notificationPrefs.showMetricsInApp,
+                    tool = {
+                        ProxyOverviewToolCard(
+                            proxyAddress = proxyAddress,
+                            isRunning = isRunning,
+                            activeModeLabel = activePolicyChipText,
+                            mtProto = localProxyFrontendType == LocalProxyFrontendType.MTPROTO_EXPERIMENTAL,
+                            configuredModeLabel = stringResource(connectionMode.displayLabelRes()),
+                            connectionStatusLabelRes = overviewConnectionStatusLabel(isRunning, uiMetrics),
+                            onCopyLink = copyProxyTelegramLinkAction,
+                        )
+                    },
+                    result = {
                         ProxyConnectionMetricsCard(
                             ui = uiMetrics.copy(
                                 serviceStatus = when {
@@ -1701,93 +1749,57 @@ private fun ProxyScreen(
                             ),
                             showMetrics = true,
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    AnimatedContent(
-                        targetState = isRunning,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
-                        },
-                        label = "mainRunAnim"
-                    ) { running ->
-                        Button(
-                            onClick = {
-                                if (running) stopProxyAction() else startProxyAction()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (running) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Text(
-                                if (running) stringResource(R.string.stop_proxy) else stringResource(R.string.start_proxy),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    FilledTonalButton(
-                        onClick = applyInTelegramAction,
-                        enabled = isRunning,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp),
-                        shape = RoundedCornerShape(12.dp)
+                    },
+                )
+            } else Column(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxSize()
+                    // The domain list owns its scroll and needs a finite viewport.
+                    .then(if (isCfDomainList) Modifier else Modifier.verticalScroll(screenScroll))
+                    .padding(
+                        start = RegstarUiTokens.geometry.lg,
+                        top = RegstarUiTokens.geometry.sectionGap,
+                        end = RegstarUiTokens.geometry.lg,
+                        bottom = if (isCfDomainList) RegstarUiTokens.geometry.sm else RegstarUiTokens.geometry.sectionGap,
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top
+            ) {
+                if (currentPage == ProxyScreenPage.Diagnostics) {
+                    MaterialTheme(
+                        colorScheme = overviewScheme,
+                        typography = RegstarUiTokens.type.material,
+                        shapes = RegstarUiTokens.geometry.shapes,
                     ) {
-                        Text(
-                            stringResource(R.string.apply_telegram),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                        DiagnosticsScreen(
+                            state = diagnosticsScreenState.copy(
+                                runtimeRoute = RuntimeRouteUiModel.from(enrichedRuntimeRoute()),
+                            ),
+                            onCheckDirect = ::runDiagnosticsDirect,
+                            onCheckWorker = ::runDiagnosticsWorker,
+                            onCheckCloudflare = ::runDiagnosticsCloudflare,
+                            onCheckNetwork = ::runDiagnosticsNetwork,
+                            onCheckTelegram = ::runDiagnosticsTelegram,
+                            onCopyReport = ::runDiagnosticsCopyReport,
+                            onShareReport = ::runDiagnosticsShareReport,
+                            workerPoolHealth = if (workerPoolEnabled) buildWorkerPoolHealthSummary() else null,
+                            isCheckingWorkerHealth = isCheckingAllWorkers,
+                            onCheckAllWorkers = if (workerPoolEnabled) ::runWorkerHealthCheckAll else null,
+                            workerPoolUiState = if (workerPoolEnabled) buildWorkerPoolUiState() else null,
+                            onOpenWorkerPool = if (workerPoolEnabled) {
+                                {
+                                    currentPage = ProxyScreenPage.Settings
+                                    settingsPage = SettingsPage.CLOUDFLARE
+                                    cloudflareSettingsPage = CloudflareSettingsPage.WORKER_POOL
+                                }
+                            } else {
+                                null
+                            },
+                            workerFailoverSummary = if (workerPoolEnabled) buildWorkerFailoverSummary() else null,
+                            workerSelectionSummary = if (workerPoolEnabled) buildWorkerSelectionSummary() else null,
                         )
                     }
-                    if (!isRunning) {
-                        Text(
-                            stringResource(R.string.apply_telegram_disabled_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                } else if (currentPage == ProxyScreenPage.Diagnostics) {
-                    DiagnosticsScreen(
-                        state = diagnosticsScreenState.copy(
-                            runtimeRoute = RuntimeRouteUiModel.from(enrichedRuntimeRoute()),
-                        ),
-                        onCheckAll = ::runDiagnosticsAll,
-                        onCheckDirect = ::runDiagnosticsDirect,
-                        onCheckWorker = ::runDiagnosticsWorker,
-                        onCheckCloudflare = ::runDiagnosticsCloudflare,
-                        onCheckNetwork = ::runDiagnosticsNetwork,
-                        onCheckTelegram = ::runDiagnosticsTelegram,
-                        onCopyReport = ::runDiagnosticsCopyReport,
-                        onShareReport = ::runDiagnosticsShareReport,
-                        workerPoolHealth = if (workerPoolEnabled) buildWorkerPoolHealthSummary() else null,
-                        isCheckingWorkerHealth = isCheckingAllWorkers,
-                        onCheckAllWorkers = if (workerPoolEnabled) ::runWorkerHealthCheckAll else null,
-                        workerPoolUiState = if (workerPoolEnabled) buildWorkerPoolUiState() else null,
-                        onOpenWorkerPool = if (workerPoolEnabled) {
-                            {
-                                currentPage = ProxyScreenPage.Settings
-                                settingsPage = SettingsPage.CLOUDFLARE
-                                cloudflareSettingsPage = CloudflareSettingsPage.WORKER_POOL
-                            }
-                        } else {
-                            null
-                        },
-                        workerFailoverSummary = if (workerPoolEnabled) buildWorkerFailoverSummary() else null,
-                        workerSelectionSummary = if (workerPoolEnabled) buildWorkerSelectionSummary() else null,
-                    )
                 } else {
                 if (isRunning) {
                     RunningProxySettingsBanner()
@@ -1817,17 +1829,15 @@ private fun ProxyScreen(
                         SettingsHomeScreen(
                             networkLabel = settingsNetworkLabel,
                             proxyAddress = proxyAddress,
-                            routeLabel = activePolicyChipText,
+                            proxyTypeLabel = stringResource(settingsFrontendLabelRes(localProxyFrontendType)),
+                            activeRouteLabel = stringResource(settingsActiveRouteLabelRes(isRunning, uiMetrics.runtime)),
                             applyRecommendedEnabled = !isRunning,
                             onNavigate = { settingsPage = it },
                             onApplyRecommendedRoutes = applyRecommendedRoutes,
                         )
                     }
                     SettingsPage.CONNECTION -> {
-                        SettingsPageHeader(
-                            titleRes = R.string.settings_section_connection_title,
-                            subtitleRes = R.string.settings_section_connection_subtitle,
-                        )
+                        SettingsPageIntro(R.string.settings_section_connection_subtitle)
                 if (cfProxyOnly) {
                     HintText(stringResource(R.string.cf_only_hint))
                 }
@@ -1835,6 +1845,8 @@ private fun ProxyScreen(
                     frontendType = localProxyFrontendType,
                     mtProtoConfig = mtProtoProxyConfig,
                     mtProtoUiStatus = mtProtoUiStatus,
+                    portText = portText,
+                    onPortChange = ::updateProxyPort,
                     controlsEnabled = !isRunning,
                     onFrontendTypeChange = ::selectLocalProxyFrontend,
                     onMtProtoFakeTlsDomainChange = ::updateMtProtoFakeTlsDomain,
@@ -1853,46 +1865,14 @@ private fun ProxyScreen(
                 if (isRunning) {
                     SettingsSectionLockedSummary(R.string.settings_connection_locked)
                 } else {
-                // Proxy Port Input
-                OutlinedTextField(
-                    value = portText,
-                    onValueChange = ::updateProxyPort,
-                    label = { Text(stringResource(R.string.proxy_port_label)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    singleLine = true
-                )
-
                 // DC selection modal button
                 if (localProxyFrontendType == LocalProxyFrontendType.SOCKS5) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable { showIpSetupModal = true }
-                ) {
-                    OutlinedTextField(
-                        value = stringResource(R.string.configure_addresses),
-                        onValueChange = {},
-                        label = { Text(stringResource(R.string.ip_settings_label)) },
-                        enabled = false,
-                        shape = RoundedCornerShape(24.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            disabledBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                SettingsNavigationRow(
+                    title = stringResource(R.string.configure_addresses),
+                    subtitle = stringResource(R.string.ip_settings_label),
+                    onClick = { showIpSetupModal = true },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
 
                 // Pool size selector
                 Text(
@@ -1904,40 +1884,31 @@ private fun ProxyScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .selectableGroup()
                         .padding(bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     listOf(4, 6, 8).forEach { size ->
                         val isSelected = selectedPoolSize == size
-                        FilledTonalButton(
-                            onClick = { 
+                        SettingsChoiceLine(
+                            label = "$size",
+                            selected = isSelected,
+                            enabled = !isRunning,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
                                 selectedPoolSize = size
                                 prefs.edit().putInt("pool", size).apply()
                             },
-                            enabled = !isRunning,
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        ) {
-                            Text(
-                                "$size",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
+                        )
                     }
                 }
                 }
                 }
                     }
                     SettingsPage.ROUTES -> {
-                        SettingsPageHeader(
-                            titleRes = R.string.settings_section_routes_title,
-                            subtitleRes = R.string.settings_section_routes_subtitle,
-                        )
+                        if (routesSettingsPage == RoutesSettingsPage.OVERVIEW) {
+                            SettingsPageIntro(R.string.settings_section_routes_subtitle)
+                        }
                         RoutesSettingsScreen(
                             page = routesSettingsPage,
                             onPageChange = { routesSettingsPage = it },
@@ -2096,24 +2067,20 @@ private fun ProxyScreen(
                     }
                     SettingsPage.CLOUDFLARE -> {
                         if (cloudflareSettingsPage == CloudflareSettingsPage.OVERVIEW) {
-                            SettingsPageHeader(
-                                titleRes = R.string.settings_section_cloudflare_title,
-                                subtitleRes = R.string.settings_section_cloudflare_subtitle,
-                            )
+                            SettingsPageIntro(R.string.settings_section_cloudflare_subtitle)
                         }
                         CloudflareSettingsScreen(
                             page = cloudflareSettingsPage,
                             onPageChange = { cloudflareSettingsPage = it },
                             isProxyRunning = isRunning,
+                            warpProfilesState = warpProfilesState,
                             workerDomainText = workerDomainText,
                             workerEnabled = workerEnabled,
                             workerTransport = workerTransport,
                             workerNormalizeHint = workerNormalizeHint,
                             workerPoolEnabled = workerPoolEnabled,
                             workerPoolWorkers = workerPoolWorkers,
-                            workerPoolSelectedWorker = workerPoolSelectedWorker,
                             workerPoolUiState = buildWorkerPoolUiState(),
-                            maskDomainsInSettings = maskDomainsInReport,
                             onWorkerDomainChange = { value ->
                                 workerDomainText = value
                                 workerNormalizeHint = null
@@ -2271,9 +2238,7 @@ private fun ProxyScreen(
                             onCheckWorker = ::runWorkerHealthCheck,
                             onCheckAllWorkers = ::runWorkerHealthCheckAll,
                             onWorkerPoolScreenOpened = { WorkerPoolUiLogger.screenOpened() },
-                            onOpenDiagnosticsFromWorkerPool = {
-                                currentPage = ProxyScreenPage.Diagnostics
-                            },
+                            onOpenDiagnosticsFromWorkerPool = ::openRouteDiagnostics,
                             onTestWorker = {
                                 val probeDomain = if (workerPoolEnabled) {
                                     WorkerRouteResolver.resolveDomain(workerPoolRepository, workerDomainText)
@@ -2496,10 +2461,7 @@ private fun ProxyScreen(
                         )
                     }
                     SettingsPage.DIAGNOSTICS_LOGS -> {
-                        SettingsPageHeader(
-                            titleRes = R.string.settings_section_diagnostics_logs_title,
-                            subtitleRes = R.string.settings_section_diagnostics_logs_subtitle,
-                        )
+                        SettingsPageIntro(R.string.settings_section_diagnostics_logs_subtitle)
                 CollapsibleSettingsSection(
                     titleRes = R.string.section_diagnostics,
                     initiallyExpanded = true,
@@ -2543,115 +2505,41 @@ private fun ProxyScreen(
                     onProbeTcp = { runDiag(diagLabelTcp) { ConnectionDiagnostics.probeTcpFallback() } },
                 )
                 OutlinedButton(
-                    onClick = { currentPage = ProxyScreenPage.Diagnostics },
+                    shape = RegstarUiTokens.geometry.buttonShape,
+                    onClick = ::openRouteDiagnostics,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = RegstarUiTokens.geometry.minTouch)
                         .padding(top = 8.dp),
                 ) {
                     Text(stringResource(R.string.diagnostics_open_screen))
                 }
                 }
 
-                SettingsSectionCard(titleRes = R.string.section_logs) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.logs_enabled_title), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            if (logsEnabled) stringResource(R.string.logs_enabled_hint_on) else stringResource(R.string.logs_enabled_hint_off),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = logsEnabled,
-                        onCheckedChange = {
-                            logsEnabled = it
-                            prefs.edit().putBoolean("logs_enabled", it).apply()
-                        }
-                    )
-                }
-
-                HintText(stringResource(R.string.settings_hint_logs))
-
-                FilledTonalButton(
-                    onClick = { reportFolderLauncher.launch(null) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        stringResource(R.string.report_folder_button),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (reportFolderUriText.isNotBlank() || lastLogStatus.isNotBlank()) {
-                    Text(
-                        text = buildString {
-                            append(
-                                if (reportFolderUriText.isBlank()) {
-                                    stringResource(R.string.report_folder_not_selected)
-                                } else {
-                                    stringResource(R.string.report_folder_selected)
-                                }
-                            )
-                            if (lastLogStatus.isNotBlank()) {
-                                append("\n")
-                                append(lastLogStatus)
+                RuntimeLogSettingsCard(
+                    logsEnabled = logsEnabled,
+                    folderSelected = reportFolderUriText.isNotBlank(),
+                    status = lastLogStatus,
+                    isSaving = isSavingLogs,
+                    onLogsEnabledChange = {
+                        logsEnabled = it
+                        prefs.edit().putBoolean("logs_enabled", it).apply()
+                    },
+                    onChooseFolder = { reportFolderLauncher.launch(null) },
+                    onOpen = { showRuntimeLogsDialog = true },
+                    onSave = {
+                        if (!isSavingLogs) {
+                            if (reportFolderUriText.isBlank()) {
+                                pendingFolderAction = PendingFolderAction.SaveRuntimeLogs
+                                reportFolderLauncher.launch(null)
+                            } else {
+                                runRuntimeLogSave(Uri.parse(reportFolderUriText))
                             }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp)
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = { showRuntimeLogsDialog = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                ) {
-                    Text(stringResource(R.string.logs_show_runtime))
-                }
-
-                FilledTonalButton(
-                    onClick = {
-                        if (isSavingLogs) return@FilledTonalButton
-                        if (reportFolderUriText.isBlank()) {
-                            pendingFolderAction = PendingFolderAction.SaveRuntimeLogs
-                            reportFolderLauncher.launch(null)
-                        } else {
-                            runRuntimeLogSave(Uri.parse(reportFolderUriText))
                         }
                     },
-                    enabled = !isSavingLogs,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(
-                        if (isSavingLogs) stringResource(R.string.saving_logs) else stringResource(R.string.save_logs),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                )
 
-                Spacer(modifier = Modifier.height(16.dp))
-
+                SettingsSectionCard(titleRes = R.string.persistent_logs_title) {
                 // Persistent file logging (optional)
                 var persistentEnabled by rememberSaveable {
                     mutableStateOf(PersistentLoggingPrefsStore.load(prefs).enabled)
@@ -2680,36 +2568,23 @@ private fun ProxyScreen(
                     persistentSizeText = ConnectionMetricsFormatter.formatBytes(bytes)
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.persistent_logs_title), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            stringResource(
-                                if (persistentEnabled) R.string.persistent_logs_enabled_hint else R.string.persistent_logs_disabled_hint
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = persistentEnabled,
-                        onCheckedChange = {
-                            persistentEnabled = it
-                            PersistentLoggingPrefsStore.saveEnabled(prefs, it)
-                            if (it) {
-                                PersistentLogStore.initIfNeeded(context)
-                            } else {
-                                PersistentLogStore.flushAsync()
-                            }
-                        },
-                    )
-                }
+                SettingsToggleLine(
+                    label = stringResource(R.string.persistent_logs_recording_title),
+                    checked = persistentEnabled,
+                    onCheckedChange = {
+                        persistentEnabled = it
+                        PersistentLoggingPrefsStore.saveEnabled(prefs, it)
+                        if (it) {
+                            PersistentLogStore.initIfNeeded(context)
+                        } else {
+                            PersistentLogStore.flushAsync()
+                        }
+                    },
+                    hint = stringResource(
+                        if (persistentEnabled) R.string.persistent_logs_enabled_hint else R.string.persistent_logs_disabled_hint,
+                    ),
+                    modifier = Modifier.padding(bottom = RegstarUiTokens.geometry.sm),
+                )
 
                 Text(
                     text = stringResource(R.string.persistent_logs_size, persistentSizeText.ifBlank { "—" }),
@@ -2732,8 +2607,8 @@ private fun ProxyScreen(
                 Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) {
                     OutlinedButton(
                         onClick = { levelMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = RegstarUiTokens.geometry.minInputHeight),
+                        shape = RegstarUiTokens.geometry.buttonShape,
                         contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
                         Text(
@@ -2770,8 +2645,8 @@ private fun ProxyScreen(
                     val retentionOptions = listOf(1, 3, 7, 30)
                     OutlinedButton(
                         onClick = { retentionMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = RegstarUiTokens.geometry.minInputHeight),
+                        shape = RegstarUiTokens.geometry.buttonShape,
                         contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
                         Text(
@@ -2804,8 +2679,8 @@ private fun ProxyScreen(
                     val sizeOptions = listOf(10, 50, 100)
                     OutlinedButton(
                         onClick = { sizeMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = RegstarUiTokens.geometry.minInputHeight),
+                        shape = RegstarUiTokens.geometry.buttonShape,
                         contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
                         Text(
@@ -2832,46 +2707,32 @@ private fun ProxyScreen(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            coroutineScope.launch {
-                                runCatching {
-                                    val report = PersistentLogExport.exportZip(context)
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/zip"
-                                        putExtra(Intent.EXTRA_STREAM, report.uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.persistent_logs_export)))
-                                    persistentActionStatus = context.getString(
-                                        R.string.persistent_logs_export_done,
-                                        report.fileName,
-                                        report.fileCount,
-                                    )
-                                }.onFailure { e ->
-                                    persistentActionStatus = context.getString(
-                                        R.string.persistent_logs_export_failed,
-                                        e.javaClass.simpleName,
-                                    )
+                PersistentLogSettingsActions(
+                    onExport = {
+                        coroutineScope.launch {
+                            runCatching {
+                                val report = PersistentLogExport.exportZip(context)
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/zip"
+                                    putExtra(Intent.EXTRA_STREAM, report.uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
+                                context.startActivity(Intent.createChooser(intent, context.getString(R.string.persistent_logs_export)))
+                                persistentActionStatus = context.getString(
+                                    R.string.persistent_logs_export_done,
+                                    report.fileName,
+                                    report.fileCount,
+                                )
+                            }.onFailure { e ->
+                                persistentActionStatus = context.getString(
+                                    R.string.persistent_logs_export_failed,
+                                    e.javaClass.simpleName,
+                                )
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                        enabled = true,
-                    ) {
-                        Text(stringResource(R.string.persistent_logs_export))
-                    }
-                    OutlinedButton(
-                        onClick = { showClearPersistentConfirm = true },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.persistent_logs_clear))
-                    }
-                }
+                        }
+                    },
+                    onRequestClear = { showClearPersistentConfirm = true },
+                )
 
                 if (persistentActionStatus.isNotBlank()) {
                     Text(
@@ -2883,158 +2744,146 @@ private fun ProxyScreen(
                 }
 
                 if (showClearPersistentConfirm) {
-                    AlertDialog(
+                    RegstarSupportDialog(
+                        colors = overviewScheme,
+                        title = stringResource(R.string.persistent_logs_clear_title),
                         onDismissRequest = { showClearPersistentConfirm = false },
-                        title = { Text(stringResource(R.string.persistent_logs_clear_title)) },
-                        text = { Text(stringResource(R.string.persistent_logs_clear_message)) },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    showClearPersistentConfirm = false
-                                    coroutineScope.launch {
-                                        runCatching {
-                                            PersistentLogStore.clearAll(context)
-                                            val bytes = PersistentLogStore.totalSizeBytes(context)
-                                            persistentSizeText = ConnectionMetricsFormatter.formatBytes(bytes)
-                                            persistentActionStatus = context.getString(R.string.persistent_logs_clear_done)
-                                        }.onFailure { e ->
-                                            persistentActionStatus = context.getString(
-                                                R.string.persistent_logs_clear_failed,
-                                                e.javaClass.simpleName,
-                                            )
+                        actions = {
+                            RegstarSupportActions { target ->
+                                TextButton(
+                                    shape = RegstarUiTokens.geometry.buttonShape,
+                                    onClick = { showClearPersistentConfirm = false },
+                                    modifier = target,
+                                ) { Text(stringResource(R.string.persistent_logs_clear_cancel)) }
+                                TextButton(
+                                    shape = RegstarUiTokens.geometry.buttonShape,
+                                    modifier = target,
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    onClick = {
+                                        showClearPersistentConfirm = false
+                                        coroutineScope.launch {
+                                            runCatching {
+                                                PersistentLogStore.clearAll(context)
+                                                val bytes = PersistentLogStore.totalSizeBytes(context)
+                                                persistentSizeText = ConnectionMetricsFormatter.formatBytes(bytes)
+                                                persistentActionStatus = context.getString(R.string.persistent_logs_clear_done)
+                                            }.onFailure { e ->
+                                                persistentActionStatus = context.getString(
+                                                    R.string.persistent_logs_clear_failed,
+                                                    e.javaClass.simpleName,
+                                                )
+                                            }
                                         }
-                                    }
-                                },
-                            ) {
-                                Text(stringResource(R.string.persistent_logs_clear_confirm))
+                                    },
+                                ) { Text(stringResource(R.string.persistent_logs_clear_confirm)) }
                             }
                         },
-                        dismissButton = {
-                            TextButton(onClick = { showClearPersistentConfirm = false }) {
-                                Text(stringResource(R.string.persistent_logs_clear_cancel))
-                            }
-                        },
-                    )
+                    ) {
+                        Text(stringResource(R.string.persistent_logs_clear_message), style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
                 }
                     }
                     SettingsPage.APP -> {
-                        SettingsPageHeader(
-                            titleRes = R.string.settings_section_app_title,
-                            subtitleRes = R.string.settings_section_app_subtitle,
-                        )
-                SettingsSectionCard(titleRes = R.string.section_service) {
-                AutostartSettingsSection(
-                    enabled = autostartOnBoot,
-                    onEnabledChange = { enabled ->
-                        autostartOnBoot = enabled
-                        autostartPreferences.setEnabled(enabled)
-                    },
-                )
-                }
-
-                SettingsSectionCard(
-                    titleRes = R.string.section_notifications,
-                    subtitle = stringResource(R.string.section_notifications_hint),
-                ) {
-                NotificationSettingsSection(
-                    prefs = notificationPrefs,
-                    onChange = { updated ->
-                        notificationPrefs = updated
-                        NotificationPreferences.save(context, updated)
-                    },
-                )
-                }
-
-                SettingsSectionCard(titleRes = R.string.section_appearance) {
-                Text(
-                    stringResource(R.string.theme_mode_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        ThemeMode.System to stringResource(R.string.theme_system),
-                        ThemeMode.Light to stringResource(R.string.theme_light),
-                        ThemeMode.Dark to stringResource(R.string.theme_dark)
-                    ).forEach { (mode, label) ->
-                        FilterChip(
-                            selected = themeMode == mode,
-                            onClick = { onThemeModeChange(mode) },
-                            label = { Text(label) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.language_mode_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                )
-                val languageOptions = listOf(
-                    LanguageMode.System to stringResource(R.string.language_system),
-                    LanguageMode.Russian to stringResource(R.string.language_russian),
-                    LanguageMode.English to stringResource(R.string.language_english)
-                )
-                val selectedLanguageLabel = languageOptions
-                    .firstOrNull { it.first == languageMode }
-                    ?.second
-                    ?: stringResource(R.string.language_system)
-                var languageMenuExpanded by rememberSaveable { mutableStateOf(false) }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { languageMenuExpanded = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp)
-                    ) {
-                        Text(
-                            text = selectedLanguageLabel,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = null
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = languageMenuExpanded,
-                        onDismissRequest = { languageMenuExpanded = false }
-                    ) {
-                        languageOptions.forEach { (mode, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    languageMenuExpanded = false
-                                    onLanguageModeChange(mode)
+                        AppSettingsSections(
+                            notificationPrefs = notificationPrefs,
+                            onNotificationPrefsChange = { updated ->
+                                notificationPrefs = updated
+                                NotificationPreferences.save(context, updated)
+                            },
+                            autostartEnabled = autostartOnBoot,
+                            onAutostartEnabledChange = { enabled ->
+                                autostartOnBoot = enabled
+                                autostartPreferences.setEnabled(enabled)
+                            },
+                        ) {
+                            Text(
+                                stringResource(R.string.theme_mode_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectableGroup()
+                                    .padding(bottom = 16.dp)
+                            ) {
+                                listOf(
+                                    ThemeMode.System to stringResource(R.string.theme_system),
+                                    ThemeMode.Light to stringResource(R.string.theme_light),
+                                    ThemeMode.Dark to stringResource(R.string.theme_dark)
+                                ).forEach { (mode, label) ->
+                                    SettingsChoiceLine(
+                                        label = label,
+                                        selected = themeMode == mode,
+                                        onClick = { onThemeModeChange(mode) },
+                                    )
                                 }
+                            }
+
+                            Text(
+                                stringResource(R.string.language_mode_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            )
+                            val languageOptions = listOf(
+                                LanguageMode.System to stringResource(R.string.language_system),
+                                LanguageMode.Russian to stringResource(R.string.language_russian),
+                                LanguageMode.English to stringResource(R.string.language_english)
+                            )
+                            val selectedLanguageLabel = languageOptions
+                                .firstOrNull { it.first == languageMode }
+                                ?.second
+                                ?: stringResource(R.string.language_system)
+                            var languageMenuExpanded by rememberSaveable { mutableStateOf(false) }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 16.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { languageMenuExpanded = true },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp),
+                                    shape = RegstarUiTokens.geometry.buttonShape,
+                                    contentPadding = PaddingValues(horizontal = 16.dp)
+                                ) {
+                                    Text(
+                                        text = selectedLanguageLabel,
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = null
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = languageMenuExpanded,
+                                    onDismissRequest = { languageMenuExpanded = false }
+                                ) {
+                                    languageOptions.forEach { (mode, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = {
+                                                languageMenuExpanded = false
+                                                onLanguageModeChange(mode)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                stringResource(R.string.language_restart_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
                             )
                         }
-                    }
-                }
-
-                Text(
-                    stringResource(R.string.language_restart_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                )
-                }
                     }
                 }
                 }
@@ -3044,6 +2893,7 @@ private fun ProxyScreen(
 
     if (showRuntimeLogsDialog) {
         RuntimeLogsDialog(
+            colors = overviewScheme,
             logs = logs,
             logsEnabled = logsEnabled,
             onDismiss = { showRuntimeLogsDialog = false },
@@ -3065,17 +2915,19 @@ private fun ProxyScreen(
 
     if (showOnboarding) {
         OnboardingDialog(
+            colors = overviewScheme,
             onComplete = closeOnboarding,
             onDismiss = closeOnboarding,
         )
     }
 
     if (showInfoModal) {
-        InfoDialog(onDismiss = { showInfoModal = false })
+        InfoDialog(colors = overviewScheme, onDismiss = { showInfoModal = false })
     }
 
     if (showTipsModal) {
         TipsDialog(
+            colors = overviewScheme,
             onDismiss = { showTipsModal = false },
             onShowOnboarding = {
                 showTipsModal = false
@@ -3085,30 +2937,35 @@ private fun ProxyScreen(
     }
 
     if (showExitConfirm) {
-        AlertDialog(
+        RegstarSupportDialog(
+            colors = overviewScheme,
+            title = stringResource(R.string.exit_confirm_title),
             onDismissRequest = { showExitConfirm = false },
-            title = { Text(stringResource(R.string.exit_confirm_title)) },
-            text = { Text(stringResource(R.string.exit_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showExitConfirm = false
-                        (context as? ComponentActivity)?.finish()
-                    }
-                ) {
-                    Text(stringResource(R.string.exit_confirm_positive))
+            actions = {
+                RegstarSupportActions { target ->
+                    TextButton(
+                        shape = RegstarUiTokens.geometry.buttonShape,
+                        onClick = { showExitConfirm = false },
+                        modifier = target,
+                    ) { Text(stringResource(R.string.exit_confirm_negative)) }
+                    TextButton(
+                        shape = RegstarUiTokens.geometry.buttonShape,
+                        onClick = {
+                            showExitConfirm = false
+                            (context as? ComponentActivity)?.finish()
+                        },
+                        modifier = target,
+                    ) { Text(stringResource(R.string.exit_confirm_positive)) }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showExitConfirm = false }) {
-                    Text(stringResource(R.string.exit_confirm_negative))
-                }
-            }
-        )
+        ) {
+            Text(stringResource(R.string.exit_confirm_message), style = MaterialTheme.typography.bodyLarge)
+        }
     }
 
     if (showIpSetupModal) {
         IpSetupDialog(
+            colors = overviewScheme,
             flowsealDcOnlyEnabled = flowsealDcOnlyEnabled,
             dc1Text = dc1Text,
             onDc1Change = {
@@ -3223,8 +3080,10 @@ fun IpSetupDialog(
     dc2Text: String, onDc2Change: (String) -> Unit,
     dc4Text: String, onDc4Change: (String) -> Unit,
     dc203Text: String, onDc203Change: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    colors: ColorScheme = MaterialTheme.colorScheme,
 ) {
+    val g = RegstarUiTokens.geometry
     val onIpChange = { newValue: String, update: (String) -> Unit ->
         if (newValue.all { it.isDigit() || it == '.' }) {
             update(newValue)
@@ -3239,61 +3098,46 @@ fun IpSetupDialog(
             label = { Text(label) },
             enabled = enabled,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(24.dp),
+            shape = g.buttonShape,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
+                .heightIn(min = g.minInputHeight),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline
             ),
             singleLine = true
         )
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.widthIn(max = 400.dp)
-        ) {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = stringResource(R.string.dc_pool_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 20.dp),
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                if (flowsealDcOnlyEnabled) {
-                    Text(
-                        text = stringResource(R.string.flowseal_dc_only_ip_dialog_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
-                }
-                
-                dcInput("DC1", dc1Text, onDc1Change, enabled = !flowsealDcOnlyEnabled)
-                dcInput("DC2", dc2Text, onDc2Change, enabled = !flowsealDcOnlyEnabled)
-                dcInput("DC4", dc4Text, onDc4Change, enabled = !flowsealDcOnlyEnabled)
-                dcInput("DC203", dc203Text, onDc203Change, enabled = !flowsealDcOnlyEnabled)
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.done), style = MaterialTheme.typography.labelLarge)
-                    }
+    RegstarSupportDialog(
+        colors = colors,
+        title = stringResource(R.string.dc_pool_title),
+        onDismissRequest = onDismiss,
+        actions = {
+            RegstarSupportActions { target ->
+                TextButton(shape = g.buttonShape, onClick = onDismiss, modifier = target) {
+                    Text(stringResource(R.string.done), style = MaterialTheme.typography.labelLarge)
                 }
             }
+        },
+    ) {
+        if (flowsealDcOnlyEnabled) {
+            Text(
+                text = stringResource(R.string.flowseal_dc_only_ip_dialog_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        dcInput("DC1", dc1Text, onDc1Change, enabled = !flowsealDcOnlyEnabled)
+        dcInput("DC2", dc2Text, onDc2Change, enabled = !flowsealDcOnlyEnabled)
+        dcInput("DC4", dc4Text, onDc4Change, enabled = !flowsealDcOnlyEnabled)
+        dcInput("DC203", dc203Text, onDc203Change, enabled = !flowsealDcOnlyEnabled)
     }
 }
 
 @Composable
-fun InfoDialog(onDismiss: () -> Unit) {
+fun InfoDialog(colors: ColorScheme, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val versionName = appVersionName(context)
     val openLink = { url: String ->
@@ -3305,153 +3149,54 @@ fun InfoDialog(onDismiss: () -> Unit) {
             Toast.makeText(context, context.getString(R.string.open_link_failed), Toast.LENGTH_SHORT).show()
         }
     }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth()
-                .heightIn(max = 560.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = stringResource(R.string.info_title, versionName),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 16.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_current_build_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_current_build_body),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_mobile_body),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_cfproxy_body),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_custom_domain_body),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_usage_body),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_attribution_body),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_repo_body),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                Text(
-                    text = stringResource(R.string.info_privacy_body),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-
-                Divider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-
-                Text(stringResource(R.string.repo_link_label), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = "→ Regstar2/TgWsProxy_Android",
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 2.dp, start = 8.dp).clickable {
-                        openLink("https://github.com/Regstar2/TgWsProxy_Android")
-                    },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(stringResource(R.string.runtime_link_label), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = "→ Flowseal/tg-ws-proxy",
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 2.dp, start = 8.dp).clickable { openLink("https://github.com/Flowseal/tg-ws-proxy") },
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(stringResource(R.string.android_fork_link_label), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = "→ amurcanov/tg-ws-proxy-android",
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 2.dp, start = 8.dp).clickable { openLink("https://github.com/amurcanov/tg-ws-proxy-android") },
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { openLink("https://github.com/Regstar2/TgWsProxy_Android") },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.about_open_repo))
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val cm = ContextCompat.getSystemService(context, ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("version", versionName))
-                            Toast.makeText(context, versionName, Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.about_copy_version))
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.info_close), style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
+    RegstarSupportDialog(
+        colors = colors,
+        title = stringResource(R.string.info_title, versionName),
+        animateWindow = true,
+        onDismissRequest = onDismiss,
+        actions = {
+            RegstarAboutSecondaryActions(
+                onRepository = { openLink("https://github.com/Regstar2/TgWsProxy_Android") },
+                onCopy = {
+                    val cm = ContextCompat.getSystemService(context, ClipboardManager::class.java)
+                    cm?.setPrimaryClip(ClipData.newPlainText("version", versionName))
+                    Toast.makeText(context, versionName, Toast.LENGTH_SHORT).show()
+                },
+            )
+        },
+        pinnedAction = { target -> RegstarDialogClose(target, onDismiss) },
+        footer = SupportFooter.About,
+        priorityAction = { RegstarDeveloperSupportButton { openDeveloperSupport(context, it) } },
+    ) {
+        RegstarSupportHeading(stringResource(R.string.info_current_build_title))
+        Text(stringResource(R.string.info_current_build_body), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.info_mobile_body), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.info_cfproxy_body), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.info_custom_domain_body), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.info_usage_body), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.info_attribution_body), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.info_repo_body), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = stringResource(R.string.info_privacy_body),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        RegstarSupportLink(
+            label = stringResource(R.string.runtime_link_label),
+            link = "→ Flowseal/tg-ws-proxy",
+            onClick = { openLink("https://github.com/Flowseal/tg-ws-proxy") },
+        )
+        RegstarSupportLink(
+            label = stringResource(R.string.android_fork_link_label),
+            link = "→ amurcanov/tg-ws-proxy-android",
+            onClick = { openLink("https://github.com/amurcanov/tg-ws-proxy-android") },
+        )
     }
 }
 
 @Composable
-fun TipsDialog(onDismiss: () -> Unit, onShowOnboarding: () -> Unit) {
+fun TipsDialog(colors: ColorScheme, onDismiss: () -> Unit, onShowOnboarding: () -> Unit) {
     val sections = listOf(
         stringResource(R.string.tips_section_quick_start) to stringResource(R.string.tips_quick_start),
         stringResource(R.string.tips_section_telegram) to stringResource(R.string.tips_telegram),
@@ -3462,42 +3207,21 @@ fun TipsDialog(onDismiss: () -> Unit, onShowOnboarding: () -> Unit) {
         stringResource(R.string.tips_section_cf_custom) to stringResource(R.string.tips_cf_custom),
         stringResource(R.string.tips_section_troubleshooting) to stringResource(R.string.tips_troubleshooting),
     )
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth()
-                .heightIn(max = 560.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    text = stringResource(R.string.tips_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-                sections.forEach { (title, body) ->
-                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                    )
-                }
-                TextButton(onClick = onShowOnboarding) {
-                    Text(stringResource(R.string.help_show_onboarding))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.info_close))
-                    }
-                }
+    RegstarSupportDialog(
+        colors = colors,
+        title = stringResource(R.string.tips_title),
+        animateWindow = true,
+        onDismissRequest = onDismiss,
+        actions = { RegstarTutorialReplayAction(onShowOnboarding) },
+        pinnedAction = { target -> RegstarDialogClose(target, onDismiss) },
+        footer = SupportFooter.Tips,
+        pinHeader = true,
+    ) {
+        sections.forEachIndexed { index, (title, body) ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RegstarSupportHeading(title)
+                Text(body, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
@@ -3582,6 +3306,7 @@ private fun DiagnosticRunButton(
     block: suspend () -> ConnectionProbeReport,
 ) {
     OutlinedButton(
+        shape = RegstarUiTokens.geometry.buttonShape,
         onClick = {
             if (isDiagRunning) return@OutlinedButton
             onRunningChange(true)

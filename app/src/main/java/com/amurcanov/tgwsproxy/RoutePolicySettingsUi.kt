@@ -1,33 +1,29 @@
 package com.amurcanov.tgwsproxy
 
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,11 +71,11 @@ fun RoutePolicySettingsSection(
     )
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
@@ -93,6 +89,7 @@ fun RoutePolicySettingsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
+                shape = RegstarUiTokens.geometry.buttonShape,
                 onClick = onApplyRecommendedPreset,
                 enabled = !isProxyRunning,
                 modifier = Modifier.fillMaxWidth(),
@@ -155,44 +152,28 @@ private fun RoutePolicyCard(
     val controlsEnabled = !isProxyRunning
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(
+                    if (hasSavedPolicy) R.string.route_policy_saved_policy_badge
+                    else R.string.route_policy_default_policy_badge,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (isCurrentNetwork) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    stringResource(R.string.route_policy_effective_now),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                AssistChip(
-                    onClick = {},
-                    label = {
-                        Text(
-                            stringResource(
-                                if (hasSavedPolicy) {
-                                    R.string.route_policy_saved_policy_badge
-                                } else {
-                                    R.string.route_policy_default_policy_badge
-                                },
-                            ),
-                        )
-                    },
-                )
-                if (isCurrentNetwork) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(stringResource(R.string.route_policy_effective_now)) },
-                    )
-                }
             }
             Text(
                 text = stringResource(R.string.route_policy_enabled_routes),
@@ -217,8 +198,9 @@ private fun RoutePolicyCard(
                 enabled = controlsEnabled,
             ) { close ->
                 normalizedPolicy.enabledRoutesInOrder().forEach { route ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(route.labelRes())) },
+                    SettingsMenuChoice(
+                        label = stringResource(route.labelRes()),
+                        current = route == normalizedPolicy.preferredRoute,
                         onClick = {
                             onPolicyChange(NetworkRoutePolicyEditor.setPreferredRoute(normalizedPolicy, route))
                             close()
@@ -232,8 +214,9 @@ private fun RoutePolicyCard(
                 enabled = controlsEnabled,
             ) { close ->
                 AutoStrategy.entries.forEach { strategy ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(strategy.displayLabelRes())) },
+                    SettingsMenuChoice(
+                        label = stringResource(strategy.displayLabelRes()),
+                        current = strategy == normalizedPolicy.autoStrategy,
                         onClick = {
                             onPolicyChange(normalizedPolicy.copy(autoStrategy = strategy))
                             close()
@@ -241,29 +224,15 @@ private fun RoutePolicyCard(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.route_policy_allow_fallback),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = stringResource(R.string.route_policy_allow_fallback_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = normalizedPolicy.allowFallback,
-                    enabled = controlsEnabled,
-                    onCheckedChange = { onPolicyChange(normalizedPolicy.copy(allowFallback = it)) },
-                )
-            }
+            SettingsToggleLine(
+                label = stringResource(R.string.route_policy_allow_fallback),
+                hint = stringResource(R.string.route_policy_allow_fallback_hint),
+                checked = normalizedPolicy.allowFallback,
+                enabled = controlsEnabled,
+                onCheckedChange = { onPolicyChange(normalizedPolicy.copy(allowFallback = it)) },
+            )
             OutlinedButton(
+                shape = RegstarUiTokens.geometry.buttonShape,
                 onClick = onReset,
                 enabled = controlsEnabled && hasSavedPolicy,
                 colors = ButtonDefaults.outlinedButtonColors(),
@@ -282,28 +251,13 @@ private fun RouteToggleRow(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(route.labelRes()),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = stringResource(route.hintRes()),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = onCheckedChange,
-        )
-    }
+    SettingsToggleLine(
+        label = stringResource(route.labelRes()),
+        hint = stringResource(route.hintRes()),
+        checked = checked,
+        enabled = enabled,
+        onCheckedChange = onCheckedChange,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -322,6 +276,7 @@ private fun RouteDropdown(
     ) {
         OutlinedTextField(
             value = value,
+            shape = RegstarUiTokens.geometry.buttonShape,
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
@@ -329,13 +284,16 @@ private fun RouteDropdown(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor()
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .heightIn(min = RegstarUiTokens.geometry.minInputHeight),
         )
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            content { expanded = false }
+        SettingsPopupShape {
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                content { expanded = false }
+            }
         }
     }
 }

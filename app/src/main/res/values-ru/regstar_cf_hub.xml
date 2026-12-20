@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cf_hub_domain_counts">Активны: %1$d · На паузе: %2$d</string>
+    <string name="cf_hub_worker_count">Пул включён · Узлов: %1$d</string>
+    <string name="cf_hub_warp_summary">Профилей: %1$d · %2$s</string>
+</resources>

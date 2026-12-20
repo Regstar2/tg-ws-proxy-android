@@ -1,10 +1,10 @@
 package com.amurcanov.tgwsproxy
 
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
+import com.amurcanov.tgwsproxy.ui.theme.regstarTouchTarget
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +37,7 @@ fun AwgWarpProfileEditor(
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     OutlinedButton(
+        shape = RegstarUiTokens.geometry.buttonShape,
         onClick = {
             val metadata = manager.loadMetadata(profileId)
             val config = manager.loadConfig(profileId)
@@ -53,7 +54,7 @@ fun AwgWarpProfileEditor(
             }
         },
         enabled = !isProxyRunning,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().regstarTouchTarget(),
     ) {
         Text(stringResource(R.string.awg_warp_edit_profile))
     }
@@ -63,14 +64,14 @@ fun AwgWarpProfileEditor(
             text = message,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
         )
     }
 
     if (dialogOpen) {
-        AlertDialog(
+        RouteDetailDialog(
             onDismissRequest = { dialogOpen = false },
-            title = { Text(stringResource(R.string.awg_warp_edit_profile_title)) },
+            title = { Text(stringResource(R.string.awg_warp_edit_profile_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column {
                     Text(
@@ -80,6 +81,7 @@ fun AwgWarpProfileEditor(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                     OutlinedTextField(
+                        shape = RegstarUiTokens.geometry.buttonShape,
                         value = nameDraft,
                         onValueChange = {
                             nameDraft = it.take(64)
@@ -91,6 +93,7 @@ fun AwgWarpProfileEditor(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
+                        shape = RegstarUiTokens.geometry.buttonShape,
                         value = configDraft,
                         onValueChange = {
                             configDraft = it
@@ -99,25 +102,22 @@ fun AwgWarpProfileEditor(
                         label = { Text(stringResource(R.string.awg_warp_edit_profile_config_label)) },
                         enabled = !isProxyRunning,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp)
-                            .heightIn(min = 240.dp, max = 400.dp),
-                        minLines = 11,
-                        maxLines = 19,
+                        modifier = Modifier.fillMaxWidth().padding(top = RegstarUiTokens.geometry.sm),
+                        minLines = 5,
+                        maxLines = 9,
                     )
                     dialogError?.let { error ->
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 8.dp),
+                        RouteDetailNotice(
+                            error, modifier = Modifier.padding(top = RegstarUiTokens.geometry.sm),
+                            error = true, announce = true,
                         )
                     }
                 }
             },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.regstarTouchTarget(),
+                    shape = RegstarUiTokens.geometry.buttonShape,
                     onClick = {
                         val result = manager.updateProfile(
                             profileId = profileId,
@@ -142,7 +142,7 @@ fun AwgWarpProfileEditor(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { dialogOpen = false }) {
+                TextButton(modifier = Modifier.regstarTouchTarget(), shape = RegstarUiTokens.geometry.buttonShape, onClick = { dialogOpen = false }) {
                     Text(stringResource(R.string.awg_warp_cancel))
                 }
             },
