@@ -257,7 +257,7 @@ internal object AppUpdateQuickFlow {
             )
             val isDownloading = progress >= 0
             val notification = NotificationCompat.Builder(app, CHANNEL)
-                .setSmallIcon(R.drawable.ic_quick_settings_tile)
+                .setSmallIcon(NotificationIconHelper.smallIconRes)
                 .setContentTitle(app.getString(R.string.update_title))
                 .setContentText(app.getString(label))
                 .setOnlyAlertOnce(true)
