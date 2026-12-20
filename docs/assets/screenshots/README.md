@@ -16,5 +16,10 @@ These are unedited captures of the redesigned app in Russian, in dark mode, on A
 | [Профили WARP / WARP profiles](regstar/regstar-warp.png) | **Настройки → Cloudflare → WARP / AmneziaWG**. Показан экран без профилей. |
 | [Диагностика маршрутов / Route diagnostics](regstar/regstar-diagnostics.png) | **Настройки → Диагностика и логи → Открыть экран диагностики**. Раскрыты отдельные проверки, но ни одна не запущена. |
 | [Диагностика и логи / Diagnostics and logs](regstar/regstar-logs.png) | **Настройки → Диагностика и логи**. Показаны параметры журналирования, не сам журнал. |
+| [Настройки / Settings](regstar/regstar-settings.png) | Кнопка «Настройки» на главном экране. Видны текущая конфигурация и основные разделы. |
+| [Подключение / Connection](regstar/regstar-connection.png) | **Настройки → Подключение**. Тип прокси, локальный адрес и порт. Секрет скрыт. |
+| [Worker](regstar/regstar-worker.png) | **Настройки → Cloudflare → Worker**. Домен не задан, проверки не запускались. |
+| [О приложении / About](regstar/regstar-about.png) | Значок «инфо» вверху настроек. На снимке указана версия отладочной сборки. |
+| [Подсказки / Tips](regstar/regstar-tips.png) | Значок «Подсказки» вверху настроек. Здесь можно снова открыть обучение. |
 
 Прежние JPG-снимки в этой папке сохранены, чтобы не ломать старые ссылки. [Скрипт синхронизации](../../../scripts/sync-readme-screenshots.ps1) обслуживает прежний набор; новые PNG находятся отдельно в [regstar](regstar/).

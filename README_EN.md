@@ -4,7 +4,7 @@
 
 # TgWsProxy Android
 
-A local Telegram proxy for Android with MTProto and SOCKS5 frontends and routing through Cloudflare Proxy, direct WebSocket, Cloudflare Worker, userspace AWG/WARP, or TCP.
+A local Telegram proxy for Android. Supports MTProto Proxy and SOCKS5.
 
 [![Release](https://img.shields.io/github/v/release/Regstar2/tg-ws-proxy-android?style=for-the-badge)](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/Regstar2/tg-ws-proxy-android/trusted-ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/Regstar2/tg-ws-proxy-android/actions/workflows/trusted-ci.yml)
@@ -24,19 +24,16 @@ A local Telegram proxy for Android with MTProto and SOCKS5 frontends and routing
 
 ---
 
-> **Telegram Worker (v1.11.2):** choose between HTTPS Chunk Relay (existing default) and Flowseal Legacy WebSocket (`/apiws`) per Worker. Legacy WebSocket is **experimental**: some networks restrict long-lived Cloudflare WebSocket connections, so Telegram may not connect and messages or media may fail to load. A successful WebSocket upgrade does not verify MTProto on Android. Existing Worker configurations stay on Chunk Relay unless explicitly changed. See [Cloudflare Worker setup](docs/cloudflare-worker.md).
-
 ## About
 
-TgWsProxy runs a local proxy on an Android device. Telegram connects through the MTProto Proxy frontend or the compatible SOCKS5 mode, and the native runtime selects an allowed route to Telegram infrastructure.
+Telegram connects to TgWsProxy on the same phone. The default setup uses MTProto Proxy on `127.0.0.1:1443` and the Cloudflare Proxy route. SOCKS5 and AmneziaWG/WARP are also available.
 
-The primary use case remains **MTProto Proxy → Cloudflare Proxy** on `127.0.0.1:1443`. Version `1.11.0` additionally introduces the optional userspace `awg_warp` route over AmneziaWG/WARP. The application does not create a system VPN tunnel or route all device traffic.
+TgWsProxy does not create a system VPN or automatically route traffic from other apps.
 
 ## Project status
 
 **Latest published release:** [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)  
-**Source version:** 1.11.10 (versionCode 66) — [candidate notes](docs/releases/v1.11.10_EN.md).
-**Source status:** v1.11.10 is not published; v1.11.9 is the latest published stable release. Flowseal Legacy Worker remains experimental.
+Source version: 1.11.10 (`versionCode 66`). [Version notes](docs/releases/v1.11.10_EN.md). The published release and this branch may differ.
 
 **Android application ID:** `io.github.regstar2.tgwsproxy`. The app installs alongside the original `com.amurcanov.tgwsproxy` package; settings and data are not migrated automatically. Both local proxies cannot listen on the same port simultaneously.
 
@@ -50,6 +47,8 @@ The primary use case remains **MTProto Proxy → Cloudflare Proxy** on `127.0.0.
 | Worker Pool | Implemented but still slower than direct connectivity and not recommended as the primary route |
 | Feedback | Dedicated screen; GitHub Issue Forms without an embedded PAT |
 | Updates | GitHub Releases check, optional startup prompt, verified APK download and Android installer handoff. The main path was tested on Xiaomi; extended #139 acceptance remains open |
+
+> **Telegram Worker (v1.11.2):** choose between HTTPS Chunk Relay (existing default) and Flowseal Legacy WebSocket (`/apiws`) per Worker. Legacy WebSocket is **experimental**: some networks restrict long-lived Cloudflare WebSocket connections, so Telegram may not connect and messages or media may fail to load. A successful WebSocket upgrade does not verify MTProto on Android. Existing Worker configurations stay on Chunk Relay unless explicitly changed. See [Cloudflare Worker setup](docs/cloudflare-worker.md).
 
 ## Features
 
@@ -69,7 +68,7 @@ The primary use case remains **MTProto Proxy → Cloudflare Proxy** on `127.0.0.
 
 ## Screenshots
 
-The redesigned interface on Android 16, shown in Russian and in dark mode. The proxy is stopped and no checks have run. Click a screenshot to open the full-size image.
+TgWsProxy on Android 16, shown in Russian and in dark mode. The proxy was stopped and no checks were run. Click a screenshot to open it at full size.
 
 <p align="center">
   <a href="docs/assets/screenshots/regstar/regstar-home.png"><img src="docs/assets/screenshots/regstar/regstar-home.png" width="210" alt="Home screen with proxy status and bottom actions"></a>
@@ -81,7 +80,18 @@ The redesigned interface on Android 16, shown in Russian and in dark mode. The p
   <a href="docs/assets/screenshots/regstar/regstar-logs.png"><img src="docs/assets/screenshots/regstar/regstar-logs.png" width="210" alt="Diagnostics and logging settings without log records"></a>
 </p>
 
-The main actions now sit at the bottom of Home. To see the individual route checks, open the diagnostics screen from **Settings → Diagnostics and logs**. The **Cloudflare** section leads to CF domains, Worker settings, and WARP profiles.
+<details>
+<summary>More screenshots: settings, connection, and Worker</summary>
+
+<p align="center">
+  <a href="docs/assets/screenshots/regstar/regstar-settings.png"><img src="docs/assets/screenshots/regstar/regstar-settings.png" width="210" alt="Settings overview and sections"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-connection.png"><img src="docs/assets/screenshots/regstar/regstar-connection.png" width="210" alt="Proxy type, local address, and port"></a>
+  <a href="docs/assets/screenshots/regstar/regstar-worker.png"><img src="docs/assets/screenshots/regstar/regstar-worker.png" width="210" alt="Worker settings without a configured domain"></a>
+</p>
+
+</details>
+
+The buttons to start the proxy and apply its settings in Telegram are at the bottom of Home. Open diagnostics from **Settings → Diagnostics and logs → Open diagnostics screen**. CF domains, Worker settings, and WARP profiles are in **Cloudflare**.
 
 [Screenshot index and navigation paths](docs/assets/screenshots/README.md#экраны--screens).
 
@@ -366,6 +376,16 @@ Current checklist: [docs/testing/README.md](docs/testing/README.md).
 | `1.11.10` candidate notes | [docs/releases/v1.11.10_EN.md](docs/releases/v1.11.10_EN.md) · [Russian](docs/releases/v1.11.10.md) |
 | `1.10.13` final audit | [docs/releases/v1.10.13-final-audit.md](docs/releases/v1.10.13-final-audit.md) |
 | Change history | [CHANGELOG.md](CHANGELOG.md) |
+
+## Contributing
+
+TgWsProxy Android welcomes contributions from developers and users. You can help by suggesting a feature, reporting a bug, improving the code, testing the app, or improving the documentation.
+
+Share suggestions and feedback in [Issues](https://github.com/Regstar2/tg-ws-proxy-android/issues) and submit changes through [Pull Requests](https://github.com/Regstar2/tg-ws-proxy-android/pulls). Please discuss larger changes first.
+
+You’re welcome to use AI tools when contributing.
+
+Thank you to everyone who helps improve TgWsProxy Android!
 
 ## Credits
 
