@@ -33,7 +33,9 @@ TgWsProxy не создаёт системный VPN и не перенапра�
 ## Статус проекта
 
 **Последний опубликованный релиз:** [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)  
-**Версия исходников:** 1.11.10 (`versionCode 66`). [Заметки к версии](docs/releases/v1.11.10.md). Релиз и текущая ветка могут отличаться.
+**Версия исходников:** 1.11.11 (`versionCode 67`). [Заметки к версии](docs/releases/v1.11.11.md).
+
+**Статус:** v1.11.11 готовится и ещё не опубликована. [Проверки перед выпуском](docs/releases/RELEASE_CHECKLIST.md).
 
 **Android application ID:** `io.github.regstar2.tgwsproxy`. Сборка устанавливается отдельно от приложения с `com.amurcanov.tgwsproxy`; настройки и данные не переносятся автоматически. Одновременно запускать оба локальных прокси на одном порту нельзя.
 
@@ -331,7 +333,7 @@ app\build\outputs\apk\debug\app-universal-debug.apk
 .\scripts\build-signed-worker-smoke.ps1 -Install
 ```
 
-Это подписанный релизным ключом **Debug** APK (versionCode 66), а не публичный Release APK. При ошибке подписи не удаляйте приложение ради обхода проверки.
+Это подписанный релизным ключом **Debug** APK (versionCode 67), а не публичный Release APK. При ошибке подписи не удаляйте приложение ради обхода проверки.
 
 Финальная signed release-сборка выполняется только при локально настроенном keystore:
 

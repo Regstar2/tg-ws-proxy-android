@@ -2,14 +2,15 @@
 
 Manual checklist for validating builds and routing. Automated project checks are available through `.\scripts\ci.ps1`.
 
-The latest published stable release is v1.11.9. The current source candidate is **v1.11.10/66**, including TLS validation, default-on plaintext WS/80 for unset preferences, notification reconnect, Telegram link copying and ARMv7/ARM64/Universal. Verify final signed APKs separately; see [release checklist](../releases/RELEASE_CHECKLIST.md).
+The current public release is [v1.11.10](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.10). See the [v1.11.11 release checklist](../releases/RELEASE_CHECKLIST.md) for what still needs to pass on the final signed APK.
 
-## v1.11.10 device acceptance
+## v1.11.11 device acceptance
 
-- [ ] Verify Android CA trust roots, CF WSS/443, Direct WS, Worker Legacy and Chunk Relay with valid upstream certificates; controlled invalid certificates must fail.
-- [ ] Test default-on WS/80 on new preferences, explicit false/WSS/443, persistence after restart and synchronization with the Quick Settings runtime. Repeat on Wi-Fi and cellular.
-- [ ] Test MTProto notification reconnect, MTProto/Fake TLS/SOCKS5 copied links, real message/media transfer and route fallback.
-- [ ] Test ARMv7, ARM64 and Universal native/JNA on supported devices, and in-place signed upgrade from v1.11.9; emulator translation failures are not PASS.
+- [ ] Launch the signed ARM64 APK on physical Android 17 hardware with 16 KiB pages. File alignment checks do not prove that the app starts or that Telegram connects.
+- [ ] Check live Telegram messages and media on Wi-Fi and mobile data, including after a network change. Verify WSS using a valid certificate; confirm that a controlled invalid certificate is rejected.
+- [ ] Test restart of an active service after system process termination, explicit stop from the app, notification and Quick Settings, and a rapid SOCKS5 stop followed by start.
+- [ ] Repeat long screen-off tests without USB power. Measure battery drain and deep sleep separately; a synthetic CPU test with the screen off does not measure either.
+- [ ] Perform an in-place update from v1.11.10 with the release signer. Verify retained settings and profiles, cancelled or interrupted downloads, and the five APK variants through ABI and signature audits.
 
 ## Automated checks
 
