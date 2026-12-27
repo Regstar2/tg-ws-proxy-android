@@ -161,7 +161,7 @@ To copy the configuration for another Telegram client on the **same device**, ta
 
 ### WARP / AmneziaWG
 
-Under **Settings → Cloudflare → WARP / AmneziaWG**, you can create a Consumer WARP profile automatically or import an existing `.conf`. Automatically created profiles pass structural validation, bounded autotuning, and full-duplex network validation before they are persisted. At most one profile is selected at a time.
+Under **Settings → Route editor → WARP / AmneziaWG**, you can create a Consumer WARP profile automatically or import an existing `.conf`. Automatically created profiles pass structural validation, bounded autotuning, and full-duplex network validation before they are persisted. At most one profile is selected at a time.
 
 The `awg_warp` route is used only for connections that Telegram sends to the local proxy frontend. It does not create a system VPN or intercept traffic from other applications.
 
@@ -264,7 +264,7 @@ Review every diagnostic report manually before publishing it.
 
 TgWsProxy processes connections that Telegram sends to the local proxy frontend. The application does not create a system VPN tunnel or intercept traffic from other applications.
 
-Depending on the route policy, traffic goes directly to Telegram, through Cloudflare Proxy, through a Cloudflare Worker, or through the selected userspace AWG/WARP profile. Runtime collection and persistent file logging are disabled by default and must be enabled manually for diagnostics.
+Depending on the route policy, traffic goes directly to Telegram, through Cloudflare Proxy, a Cloudflare Worker, the selected userspace AWG/WARP profile, or a configured SOCKS5 proxy. Runtime collection and persistent file logging are disabled by default and must be enabled manually for diagnostics.
 
 ## Troubleshooting
 
@@ -282,7 +282,11 @@ The runtime uses the `TgWsProxy` logcat tag. Diagnostic probes should not change
 
 ## Routes (available since v1.11.7)
 
-Under **Settings → Routes**, Wi-Fi and mobile data have independent policies. All five routes appear in **one reorderable list**, including disabled routes. Enabling or disabling a route does not move its row. Arrows and drag gestures reorder both active and inactive entries; enabled routes are attempted **in visible top-to-bottom order** by the MTProto frontend. With one enabled route, there is no implicit fallback.
+### Custom SOCKS5 proxies
+
+Under **Settings → Route editor → Custom proxy**, add one or more SOCKS5 proxies without authentication (name, IP address or hostname, port). **Show in Routes** exposes an individual route; hiding it retains the configuration and previous position but excludes it from routing. Under **Settings → Routes**, enable the desired routes and set the order for Wi-Fi or mobile data. For example: custom SOCKS5 → Cloudflare Proxy. A failed SOCKS5 CONNECT can advance only to the next enabled route; a strict single-route policy has no hidden fallback. Each SOCKS5 endpoint is attempted separately, not chained. The custom route transports Telegram TCP through that SOCKS5 proxy; the existing WebSocket routes retain their own connection paths. Username/password authentication is not supported.
+
+Under **Settings → Routes**, Wi-Fi and mobile data have independent policies. The five built-in routes and visible custom SOCKS5 proxies appear in **one reorderable list**, including disabled routes. Enabling or disabling a route does not move its row. Arrows and drag gestures reorder both active and inactive entries; enabled routes are attempted **in visible top-to-bottom order** by the MTProto frontend. With one enabled route, there is no implicit fallback.
 
 Policy changes save immediately and apply to new MTProto sessions without intentionally interrupting existing ones. New or reset profiles enable Cloudflare Proxy only; AWG/WARP and Worker require their respective configurations.
 

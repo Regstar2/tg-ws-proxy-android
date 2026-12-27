@@ -67,7 +67,7 @@ data class ProxyRuntimeMetrics(
                 transportType = when (activeRoute) {
                     "" -> ""
                     "tcp_fallback", "awg_warp" -> "tcp"
-                    else -> "websocket"
+                    else -> if (RouteKind.fromPref(activeRoute)?.customProxyId != null) "tcp" else "websocket"
                 },
                 activeConnections = status.activeConnections,
                 totalConnections = status.totalConnections,

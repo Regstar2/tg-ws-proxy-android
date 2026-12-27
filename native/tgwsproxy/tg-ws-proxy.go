@@ -572,9 +572,16 @@ func fallbackTarget(dc int, dst string) string {
 	return dst
 }
 
+type socks5AttemptedRoutesKey struct{}
+
 func runFallbackChain(ctx context.Context, client net.Conn, session *initSession, label string, dst string, port int, fallbackReason string) bool {
 	settings := getRuntimeSettings()
 	routes := adaptiveRoutesForMode(settings.Mode, settings, true, session.dc, session.isMedia)
+	if attempted, ok := ctx.Value(socks5AttemptedRoutesKey{}).(map[routeKind]bool); ok && settings.OrderedPolicy {
+		var remaining []routeKind
+		for _, route := range routes { if !attempted[route] { remaining = append(remaining, route) } }
+		routes = remaining
+	}
 	if len(routes) > 0 && strings.TrimSpace(fallbackReason) != "" {
 		noteFallbackActivated(routes[0], fallbackReason)
 	}
@@ -2675,6 +2682,16 @@ func handleClient(ctx context.Context, conn net.Conn) {
 	dcOptMu.RUnlock()
 
 	if !dcOk {
+		// A configured custom egress can CONNECT to the original Telegram IP
+		// without a DC mapping. Never invent Direct/TCP outside this ordered chain.
+		if settings.OrderedPolicy && len(settings.CustomSocks5) > 0 {
+			var candidates []routeKind
+			for _, route := range settings.OrderedRoutes {
+				if parseCustomSocks5Route(string(route)) != "" || route == routeTCPFallback { candidates = append(candidates, route) }
+			}
+			runRouteChain(ctx, conn, session, label, dst, port, candidates)
+			return
+		}
 		if tgwsroute.IsUnknownTelegramWithoutDCMapping(dst) {
 			reason := tgwsroute.FailTelegramIPv6UnknownDCNoMapping
 			if addr, err := netip.ParseAddr(dst); err == nil && addr.Is4() {
@@ -2769,6 +2786,11 @@ func handleClient(ctx context.Context, conn net.Conn) {
 			label, dc, mTag, settings.Mode)
 		if runRouteChain(ctx, conn, session, label, dst, port, pre) {
 			return
+		}
+		if settings.OrderedPolicy {
+			attempted := make(map[routeKind]bool)
+			for _, route := range pre { attempted[route] = true }
+			ctx = context.WithValue(ctx, socks5AttemptedRoutesKey{}, attempted)
 		}
 		noteFallbackActivated(routeDirectWS, "primary_routes_exhausted")
 	}
@@ -2953,6 +2975,10 @@ func handleClient(ctx context.Context, conn net.Conn) {
 			label, dc, mTag, joinAddr(dst, port), err)
 		logDebug.Printf("[%s] reconnecting via TCP fallback (WS broken): %v", label, err)
 		ws.Close()
+		if settings.OrderedPolicy {
+			runFallbackChain(ctx, conn, session, label, dst, port, "direct_ws_init_failed")
+			return
+		}
 		fallbackInit, _ := session.prepareForRoute(routeTCPFallback)
 		tcpFallback(ctx, conn, dst, port, fallbackInit, label, dc, isMedia)
 		return
@@ -3323,6 +3349,10 @@ func parseRuntimeConfig(raw string) (map[int]string, runtimeSettings, error) {
 				settings.MtProtoWorkerPreconnect = parseBoolValue(val)
 			case "force_test_dc":
 				settings.ForceTestDC = parseBoolValue(val)
+			case "custom_socks5_routes":
+				endpoints, err := parseCustomSocks5Endpoints(val)
+				if err != nil { return nil, settings, err }
+				settings.CustomSocks5 = endpoints
 			case "route_order":
                 routes, err := parseOrderedRoutes(val)
                 if err != nil { return nil, settings, err }

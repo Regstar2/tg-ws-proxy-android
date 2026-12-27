@@ -41,8 +41,16 @@ object ConnectionRuntimeConfig {
         flowsealMediaFixDc: Int = WorkerDestinationMode.DEFAULT_MEDIA_FIX_DC,
         flowsealMediaFixIp: String = WorkerDestinationMode.DEFAULT_MEDIA_FIX_IP,
         cfProxyNoTls: Boolean = DEFAULT_CF_PROXY_NO_TLS,
+        customSocks5Proxies: List<CustomSocks5Proxy> = emptyList(),
     ): String {
-        val orderedPolicy = routePolicy?.let(NetworkRoutePolicyEditor::normalize)
+        val orderedPolicy = routePolicy?.let(NetworkRoutePolicyEditor::normalize)?.let { policy ->
+            val customVisible = customSocks5Proxies.filter { it.visible }.map { it.route }.toSet()
+            val active = policy.activeRoutes.filter { it.customProxyId == null || it in customVisible }
+            // Defence in depth: a stale/malformed caller must not enable an invisible
+            // endpoint or silently substitute another route when its strict chain is empty.
+            policy.copy(activeRoutes = active, enabledRoutes = active.toSet(),
+                preferredRoute = active.firstOrNull(), allowFallback = active.size > 1)
+        }
         val effectiveMode = if (orderedPolicy != null) {
             NetworkRoutePolicyMapper.toLegacyConnectionMode(orderedPolicy)
         } else {
@@ -61,7 +69,7 @@ object ConnectionRuntimeConfig {
             }
         }
         val cfPriority = if (orderedPolicy != null) {
-            orderedPolicy.activeRoutes.first() == RouteKind.CF_PROXY_WS && orderedPolicy.allowFallback
+            orderedPolicy.activeRoutes.firstOrNull() == RouteKind.CF_PROXY_WS && orderedPolicy.allowFallback
         } else {
             effectiveMode == ConnectionMode.CFFirst
         }
@@ -88,6 +96,8 @@ object ConnectionRuntimeConfig {
                 add("@route_tcp_fallback=${if (RouteKind.TCP_FALLBACK in policy.activeRoutes) 1 else 0}")
                 add("@preferred_route=${policy.preferredRoute?.prefValue.orEmpty()}")
                 add("@route_fallback=${if (policy.allowFallback) 1 else 0}")
+                val custom = CustomSocks5ProxyRepository.encodeRuntime(customSocks5Proxies, policy.activeRoutes)
+                if (custom.isNotEmpty()) add("@custom_socks5_routes=$custom")
             }
             val normalizedAwgPath = awgWarpConfigPath.trim()
             if (normalizedAwgPath.isNotBlank() &&

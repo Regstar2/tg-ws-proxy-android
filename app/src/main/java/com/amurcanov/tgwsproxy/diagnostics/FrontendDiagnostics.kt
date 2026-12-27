@@ -181,7 +181,8 @@ internal object FrontendDiagnosticsMapper {
         }
         if (
             status.outbound.startsWith("MTPROTO_ROUTE_") &&
-            status.selectedBackend.noneAsBlank() in MTPROTO_PARTIAL_BACKENDS
+            (status.selectedBackend.noneAsBlank() in MTPROTO_PARTIAL_BACKENDS ||
+                com.amurcanov.tgwsproxy.RouteKind.fromPref(status.selectedBackend)?.customProxyId != null)
         ) {
             return DiagnosticSupportStatus.LIMITED
         }

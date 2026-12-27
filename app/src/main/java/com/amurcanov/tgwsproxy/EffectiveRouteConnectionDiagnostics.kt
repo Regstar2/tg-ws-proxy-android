@@ -82,6 +82,11 @@ object EffectiveRouteConnectionDiagnostics {
                     route,
                     ConnectionDiagnostics.probeTcpFallback(),
                 )
+                else -> RouteLevelProbeResult(
+                    route = route, status = RouteProbeStatus.SKIPPED, skipReason = RouteProbeSkipReason.NONE,
+                    successCount = 0, totalCount = 0, bestLatencyMs = null, averageLatencyMs = null,
+                    failedStages = listOf("native_runtime_only"), details = emptyList(),
+                )
             }
         }.getOrElse {
             RouteLevelProbeResult(

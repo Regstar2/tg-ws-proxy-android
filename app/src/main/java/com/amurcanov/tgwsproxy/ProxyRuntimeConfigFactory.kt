@@ -67,6 +67,7 @@ class ProxyRuntimeConfigFactory(
             autoStrategy = runtimePolicy.autoStrategy,
             routePolicy = runtimePolicy,
             awgWarpConfigPath = AwgWarpConfigStore.configPath(context).orEmpty(),
+            customSocks5Proxies = CustomSocks5ProxyRepository(prefs).load(),
         )
         return ProxyRuntimeStartConfig(
             port = port,

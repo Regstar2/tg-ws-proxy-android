@@ -12,7 +12,8 @@ object RouteDisplayNames {
             "cf_proxy_ws", "cf" -> R.string.route_display_cf_proxy
             "awg_warp", "awg", "warp" -> R.string.route_policy_awg_warp
             "tcp_fallback", "direct_tcp", "tcp" -> R.string.route_display_tcp_fallback
-            else -> R.string.route_display_unknown
+            else -> if (RouteKind.fromPref(route)?.customProxyId != null) R.string.route_policy_custom_socks5
+                else R.string.route_display_unknown
         }
     }
 
@@ -34,7 +35,9 @@ object RouteDisplayNames {
         if (routeKind == "websocket" || routeKind == "ws") {
             return context.getString(R.string.route_display_unknown)
         }
-        return routeLabel(context, routeKind)
+        return RouteKind.fromPref(routeKind)?.takeIf { it.customProxyId != null }
+            ?.let { RoutePolicyDisplayNames.localRouteLabel(context, it) }
+            ?: routeLabel(context, routeKind)
     }
 
     @StringRes

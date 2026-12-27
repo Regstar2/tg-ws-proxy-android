@@ -56,6 +56,7 @@ enum class CloudflareSettingsPage {
     AWG_WARP_PROFILES,
     AWG_WARP_CREATE,
     AWG_WARP_PROFILE_DETAILS,
+    CUSTOM_SOCKS5,
 }
 
 data class CfDomainsSummary(
@@ -132,6 +133,8 @@ internal fun CloudflareSettingsScreen(
     onTestMirrorSource: () -> Unit,
     overviewFooter: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
+    customProxies: List<CustomSocks5Proxy> = emptyList(),
+    onCustomProxiesChange: (List<CustomSocks5Proxy>) -> CustomSocks5Error? = { CustomSocks5Error.HOST },
 ) {
     val summary = rememberCfDomainsSummary(cfDomainRows, upstreamState, manualCfDomainsText)
     var selectedAwgProfileId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -152,10 +155,15 @@ internal fun CloudflareSettingsScreen(
                 onOpenWorkerPool = { onPageChange(CloudflareSettingsPage.WORKER_POOL) },
                 onOpenProxyDomains = { onPageChange(CloudflareSettingsPage.PROXY_DOMAINS) },
                 onOpenAwgWarp = { onPageChange(CloudflareSettingsPage.AWG_WARP_PROFILES) },
+                customSummary = stringResource(R.string.custom_socks5_summary, customProxies.count { it.visible }, customProxies.size),
+                onOpenCustom = { onPageChange(CloudflareSettingsPage.CUSTOM_SOCKS5) },
                 onTestCfDomains = onTestCfDomains,
                 onOpenWorkerHelp = onOpenWorkerHelp,
                 overviewFooter = overviewFooter,
             )
+        }
+        CloudflareSettingsPage.CUSTOM_SOCKS5 -> {
+            CustomSocks5Settings(customProxies, onCustomProxiesChange, modifier)
         }
         CloudflareSettingsPage.WORKER_POOL -> {
             Column(modifier = modifier.fillMaxWidth()) {
@@ -290,6 +298,8 @@ internal fun CloudflareOverviewContent(
     onOpenWorkerHelp: () -> Unit,
     modifier: Modifier = Modifier,
     overviewFooter: @Composable () -> Unit = {},
+    customSummary: String = "",
+    onOpenCustom: (() -> Unit)? = null,
 ) {
     val g = RegstarUiTokens.geometry
     Column(modifier = modifier.fillMaxWidth()) {
@@ -304,6 +314,10 @@ internal fun CloudflareOverviewContent(
                 SettingsNavigationRow(stringResource(R.string.audit_cloudflare_worker), workerSummary, onOpenWorkerPool)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SettingsNavigationRow(stringResource(R.string.awg_warp_profiles_title), warpSummary, onOpenAwgWarp)
+                onOpenCustom?.let { open ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsNavigationRow(stringResource(R.string.custom_socks5_title), customSummary, open)
+                }
             }
         }
 

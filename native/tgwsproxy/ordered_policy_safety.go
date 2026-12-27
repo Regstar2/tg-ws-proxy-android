@@ -20,6 +20,10 @@ func validateMtProtoRequestedRoutes(settings runtimeSettings) error {
                     return nil
                 }
             default:
+                if parseCustomSocks5Route(string(route)) != "" {
+                    if _, ok := settings.CustomSocks5[route]; ok { return nil }
+                    continue
+                }
                 // Direct WS, CF Proxy and TCP need network I/O to test, but do
                 // not depend on a missing local Worker/AWG configuration.
                 return nil

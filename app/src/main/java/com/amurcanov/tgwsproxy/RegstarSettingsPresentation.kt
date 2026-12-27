@@ -7,7 +7,8 @@ internal fun CloudflareSettingsPage.parentPage(): CloudflareSettingsPage? = when
     CloudflareSettingsPage.OVERVIEW -> null
     CloudflareSettingsPage.WORKER_POOL,
     CloudflareSettingsPage.PROXY_DOMAINS,
-    CloudflareSettingsPage.AWG_WARP_PROFILES -> CloudflareSettingsPage.OVERVIEW
+    CloudflareSettingsPage.AWG_WARP_PROFILES,
+    CloudflareSettingsPage.CUSTOM_SOCKS5 -> CloudflareSettingsPage.OVERVIEW
     CloudflareSettingsPage.DOMAIN_LIST -> CloudflareSettingsPage.PROXY_DOMAINS
     CloudflareSettingsPage.AWG_WARP_CREATE,
     CloudflareSettingsPage.AWG_WARP_PROFILE_DETAILS -> CloudflareSettingsPage.AWG_WARP_PROFILES
@@ -22,6 +23,7 @@ internal fun CloudflareSettingsPage.toolbarTitleRes(): Int = when (this) {
     CloudflareSettingsPage.AWG_WARP_PROFILES -> R.string.awg_warp_profiles_title
     CloudflareSettingsPage.AWG_WARP_CREATE -> R.string.awg_warp_create_profile
     CloudflareSettingsPage.AWG_WARP_PROFILE_DETAILS -> R.string.audit_warp_profile_details
+    CloudflareSettingsPage.CUSTOM_SOCKS5 -> R.string.custom_socks5_title
 }
 
 @StringRes

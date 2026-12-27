@@ -105,6 +105,7 @@ object NetworkRoutePolicyEditor {
             RouteKind.WORKER_WS -> workerConfigured
             RouteKind.AWG_WARP -> awgConfigured
             RouteKind.DIRECT_WS, RouteKind.CF_PROXY_WS, RouteKind.TCP_FALLBACK -> true
+            else -> route.customProxyId != null
         }
     }
 
@@ -119,7 +120,7 @@ object NetworkRoutePolicyEditor {
             policy.activeRoutes.distinct()
         } else {
             // Legacy policies must retain strict-only semantics.
-            val enabled = routeOrder.filter { it in policy.enabledRoutes }
+            val enabled = (routeOrder + policy.enabledRoutes.filter { it.customProxyId != null }).distinct().filter { it in policy.enabledRoutes }
             val preferred = policy.preferredRoute?.takeIf { it in enabled } ?: enabled.firstOrNull()
             when {
                 preferred == null -> emptyList()
@@ -133,7 +134,7 @@ object NetworkRoutePolicyEditor {
         } else {
             selected + policy.inactiveRoutes
         }
-        val allSlots = (suppliedOrder + routeOrder).distinct()
+        val allSlots = (suppliedOrder + selected + routeOrder).distinct()
         return policy.withOrderedSlots(allSlots, selected.toSet())
     }
 

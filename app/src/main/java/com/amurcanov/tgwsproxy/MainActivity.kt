@@ -427,6 +427,8 @@ private fun ProxyScreen(
                 )
         )
     }
+    val customProxyRepository = remember { CustomSocks5ProxyRepository(prefs) }
+    var customSocks5Proxies by remember { mutableStateOf(customProxyRepository.load()) }
     var wifiRoutePolicy by remember {
         mutableStateOf(routePolicyRepository.load(NetworkProfileType.WIFI))
     }
@@ -2072,6 +2074,32 @@ private fun ProxyScreen(
                         CloudflareSettingsScreen(
                             page = cloudflareSettingsPage,
                             onPageChange = { cloudflareSettingsPage = it },
+                            customProxies = customSocks5Proxies,
+                            onCustomProxiesChange = { records ->
+                                val network = currentNetworkProfile.type
+                                val beforePolicy = routePolicyRepository.load(network)
+                                fun endpoints(list: List<CustomSocks5Proxy>, policy: NetworkRoutePolicy) =
+                                    list.filter { it.visible && it.route in policy.activeRoutes }
+                                        .associate { it.id to (it.host to it.port) }
+                                val beforeEndpoints = endpoints(customSocks5Proxies, beforePolicy)
+                                val problem = routePolicyRepository.replaceCustomProxies(
+                                    records,
+                                    workerConfigured = WorkerRouteResolver.resolveDomain(workerPoolRepository, workerDomainText).isNotBlank(),
+                                    awgConfigured = !AwgWarpConfigStore.configPath(context).isNullOrBlank(),
+                                )
+                                if (problem == null) {
+                                    customSocks5Proxies = customProxyRepository.load()
+                                    wifiRoutePolicy = routePolicyRepository.load(NetworkProfileType.WIFI)
+                                    mobileRoutePolicy = routePolicyRepository.load(NetworkProfileType.MOBILE)
+                                    refreshRoutePolicySnapshot()
+                                    val afterPolicy = routePolicyRepository.load(network)
+                                    if (isRunning && (beforePolicy.activeRoutes != afterPolicy.activeRoutes ||
+                                            beforeEndpoints != endpoints(customSocks5Proxies, afterPolicy))) {
+                                        runNetworkReconfigure(currentNetworkProfile)
+                                    }
+                                }
+                                problem
+                            },
                             isProxyRunning = isRunning,
                             warpProfilesState = warpProfilesState,
                             workerDomainText = workerDomainText,

@@ -44,7 +44,7 @@ class EffectiveRoutePolicyResolver(
                 mode = legacyMode,
                 strategy = strategy,
             ).copy(autoStrategy = strategy)
-                .let(NetworkRoutePolicyEditor::normalize)
+                .let { repository.visiblePolicy(it) }
 
             EffectiveRoutePolicy(
                 profile = profile,
@@ -53,7 +53,7 @@ class EffectiveRoutePolicyResolver(
                 source = EffectiveRoutePolicySource.LEGACY_CONNECTION_MODE,
             )
         }.getOrElse {
-            val policy = DefaultNetworkRoutePolicies.forType(profile.type)
+            val policy = repository.visiblePolicy(DefaultNetworkRoutePolicies.forType(profile.type))
             EffectiveRoutePolicy(
                 profile = profile,
                 policy = policy,

@@ -1,0 +1,189 @@
+package com.amurcanov.tgwsproxy
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
+import java.util.UUID
+
+@Composable
+internal fun CustomSocks5Settings(
+    records: List<CustomSocks5Proxy>,
+    onChange: (List<CustomSocks5Proxy>) -> CustomSocks5Error?,
+    modifier: Modifier = Modifier,
+) {
+    val g = RegstarUiTokens.geometry
+    var showEditor by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<CustomSocks5Error?>(null) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(g.sm)) {
+        Text(stringResource(R.string.custom_socks5_intro), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FilledTonalButton(
+            onClick = { error = null; editingId = null; showEditor = true },
+            enabled = records.size < CustomSocks5Validation.MAX_PROXIES,
+            modifier = Modifier.fillMaxWidth().heightIn(min = g.minTouch).testTag("customSocks5.add"),
+            shape = g.buttonShape,
+        ) { Text(stringResource(R.string.custom_socks5_add)) }
+        if (records.size >= CustomSocks5Validation.MAX_PROXIES) {
+            Text(stringResource(R.string.custom_socks5_error_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (records.isEmpty()) {
+            Text(stringResource(R.string.custom_socks5_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        error?.let {
+            Text(stringResource(it.messageRes()), color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("customSocks5.error"))
+        }
+        records.forEach { proxy ->
+            Card(
+                modifier = Modifier.fillMaxWidth().testTag("customSocks5.row.${proxy.id}"),
+                shape = g.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(Modifier.padding(g.cardPadding), verticalArrangement = Arrangement.spacedBy(g.sm)) {
+                    Text(proxy.name, style = MaterialTheme.typography.titleMedium)
+                    Text(proxy.endpoint, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val label = stringResource(R.string.custom_socks5_visible)
+                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = proxy.visible,
+                            onCheckedChange = { visible ->
+                                error = onChange(records.map { if (it.id == proxy.id) it.copy(visible = visible) else it })
+                            },
+                            modifier = Modifier.heightIn(min = g.minTouch)
+                                .semantics { contentDescription = label }
+                                .testTag("customSocks5.visible.${proxy.id}"),
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { error = null; editingId = proxy.id; showEditor = true },
+                            modifier = Modifier.heightIn(min = g.minTouch).testTag("customSocks5.edit.${proxy.id}")) {
+                            Text(stringResource(R.string.custom_socks5_edit))
+                        }
+                        TextButton(onClick = { error = null; deleteId = proxy.id },
+                            modifier = Modifier.heightIn(min = g.minTouch).testTag("customSocks5.delete.${proxy.id}")) {
+                            Text(stringResource(R.string.custom_socks5_delete))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditor) {
+        val existing = records.firstOrNull { it.id == editingId }
+        CustomSocks5EditDialog(existing = existing, onDismiss = { showEditor = false }) { record ->
+            val next = if (editingId == null) records + record else
+                records.map { if (it.id == record.id) record else it }
+            onChange(next).also { if (it == null) showEditor = false }
+        }
+    }
+    records.firstOrNull { it.id == deleteId }?.let { record ->
+        AlertDialog(
+            onDismissRequest = { deleteId = null },
+            title = { Text(stringResource(R.string.custom_socks5_delete_title)) },
+            text = { Text(stringResource(R.string.custom_socks5_delete_text, record.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    error = onChange(records.filterNot { it.id == record.id })
+                    deleteId = null
+                }) { Text(stringResource(R.string.custom_socks5_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { deleteId = null }) { Text(stringResource(R.string.custom_socks5_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun CustomSocks5EditDialog(
+    existing: CustomSocks5Proxy?,
+    onDismiss: () -> Unit,
+    onSave: (CustomSocks5Proxy) -> CustomSocks5Error?,
+) {
+    val g = RegstarUiTokens.geometry
+    val id = rememberSaveable(existing?.id) { existing?.id ?: UUID.randomUUID().toString() }
+    var name by rememberSaveable(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
+    var host by rememberSaveable(existing?.id) { mutableStateOf(existing?.host.orEmpty()) }
+    var port by rememberSaveable(existing?.id) { mutableStateOf(existing?.port?.toString() ?: "1080") }
+    var visible by rememberSaveable(existing?.id) { mutableStateOf(existing?.visible ?: true) }
+    var error by remember { mutableStateOf<CustomSocks5Error?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (existing == null) R.string.custom_socks5_add else R.string.custom_socks5_edit)) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(g.sm)) {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(60); error = null },
+                    label = { Text(stringResource(R.string.custom_socks5_name)) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("customSocks5.name"))
+                OutlinedTextField(value = host, onValueChange = { host = it.take(255); error = null },
+                    label = { Text(stringResource(R.string.custom_socks5_host)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth().testTag("customSocks5.host"))
+                OutlinedTextField(value = port, onValueChange = { port = it.take(5); error = null },
+                    label = { Text(stringResource(R.string.custom_socks5_port)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().testTag("customSocks5.port"))
+                Text(stringResource(R.string.custom_socks5_no_auth), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val label = stringResource(R.string.custom_socks5_visible)
+                    Text(label, Modifier.weight(1f))
+                    Switch(checked = visible, onCheckedChange = { visible = it; error = null },
+                        modifier = Modifier.semantics { contentDescription = label })
+                }
+                error?.let { Text(stringResource(it.messageRes()), color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val (record, problem) = CustomSocks5Validation.create(id, name, host, port, visible)
+                error = problem ?: record?.let(onSave)
+            }, modifier = Modifier.testTag("customSocks5.save")) {
+                Text(stringResource(R.string.custom_socks5_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.custom_socks5_cancel)) } },
+    )
+}
+
+private fun CustomSocks5Error.messageRes(): Int = when (this) {
+    CustomSocks5Error.NAME -> R.string.custom_socks5_error_name
+    CustomSocks5Error.HOST -> R.string.custom_socks5_error_host
+    CustomSocks5Error.PORT -> R.string.custom_socks5_error_port
+    CustomSocks5Error.DUPLICATE -> R.string.custom_socks5_error_duplicate
+    CustomSocks5Error.LIMIT -> R.string.custom_socks5_error_limit
+    CustomSocks5Error.LAST_ACTIVE_ROUTE -> R.string.custom_socks5_error_last_active
+}

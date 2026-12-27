@@ -100,6 +100,9 @@ func (c *mtProtoRouteConnector) Connect(
 			}
 		}
 		connector := c.connectorForRoute(route)
+		if endpoint, ok := settings.CustomSocks5[route]; ok && parseCustomSocks5Route(string(route)) != "" {
+			connector = &mtProtoCustomSocks5Connector{route: route, endpoint: endpoint, resolveTarget: mtProtoTargetForDC}
+		}
 		if connector == nil {
 			lastErr = fmt.Errorf("MTProto route %s is unsupported", route)
 			lastResult = mtproxyfrontend.OutboundResult{

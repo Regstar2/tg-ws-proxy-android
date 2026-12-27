@@ -47,8 +47,8 @@
     <string name="settings_section_connection_subtitle">Port, IP, WS pool size</string>
     <string name="settings_section_routes_title">Routes</string>
     <string name="settings_section_routes_subtitle">Wi-Fi, mobile network, fallback</string>
-    <string name="settings_section_cloudflare_title">Cloudflare</string>
-    <string name="settings_section_cloudflare_subtitle">Proxy domains and Worker</string>
+    <string name="settings_section_cloudflare_title">Route editor</string>
+    <string name="settings_section_cloudflare_subtitle">Proxy domains, Worker, WARP and custom SOCKS5 proxies</string>
     <string name="cf_summary_title">Summary</string>
     <string name="cf_worker_status">Worker</string>
     <string name="cf_worker_status_configured">Configured</string>
