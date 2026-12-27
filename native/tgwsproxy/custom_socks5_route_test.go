@@ -115,7 +115,7 @@ func localSocksFixture(t *testing.T, methods byte, payload []byte, replyCode byt
 		}
 		done <- nil
 	}()
-	return customSocks5Endpoint{host: "127.0.0.1", port: listener.Addr().(*net.TCPAddr).Port}, done
+	return customSocks5Endpoint{host: "127.0.0.1", port: listener.Addr().(*net.TCPAddr).Port, allowLoopbackForTest: true}, done
 }
 
 func TestCustomSocks5ActualHandshakeAndFallback(t *testing.T) {
@@ -202,7 +202,7 @@ func TestCustomSocks5CancellationBoundsHandshake(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	conn, err := openCustomSocks5(ctx, customSocks5Endpoint{host: "127.0.0.1", port: listener.Addr().(*net.TCPAddr).Port}, "198.51.100.1", 443, nil)
+	conn, err := openCustomSocks5(ctx, customSocks5Endpoint{host: "127.0.0.1", port: listener.Addr().(*net.TCPAddr).Port, allowLoopbackForTest: true}, "198.51.100.1", 443, nil)
 	if conn != nil || err == nil || time.Since(start) > time.Second {
 		t.Fatalf("cancel failed: %v", err)
 	}
@@ -258,5 +258,39 @@ func TestCustomSocks5CompatibilityPriorityPrecedesDirectOnlyWhenOrdered(t *testi
 	}
 	if got := primaryRoutesBeforeDirectWS(s.Mode, s); !reflect.DeepEqual(got, []routeKind{socksRouteA}) {
 		t.Fatalf("pre-direct routes: %v", got)
+	}
+}
+
+func TestCustomSocks5ResolvedLoopbackRejectsBeforeHandshake(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	received := make(chan int, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			received <- -1
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		var greeting [3]byte
+		n, _ := conn.Read(greeting[:])
+		received <- n
+	}()
+	endpoint := customSocks5Endpoint{host: "127.0.0.1", port: listener.Addr().(*net.TCPAddr).Port}
+	conn, err := openCustomSocks5(context.Background(), endpoint, "198.51.100.1", 443, nil)
+	if conn != nil || err == nil || err.Error() != "socks5_endpoint_loopback" {
+		t.Fatalf("loopback guard: %v", err)
+	}
+	select {
+	case n := <-received:
+		if n != 0 {
+			t.Fatalf("sent SOCKS greeting to loopback: %d bytes", n)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("connection not closed promptly")
 	}
 }

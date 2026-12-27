@@ -21,6 +21,8 @@ const maxCustomSocks5Routes = 32
 type customSocks5Endpoint struct {
 	host string
 	port int
+	// Never populated by the runtime token parser; permits local fixture servers only.
+	allowLoopbackForTest bool
 }
 
 func parseCustomSocks5Route(raw string) routeKind {
@@ -131,6 +133,13 @@ func openCustomSocks5(ctx context.Context, endpoint customSocks5Endpoint, host s
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(endpoint.host, strconv.Itoa(endpoint.port)))
 	if err != nil {
 		return nil, errors.New("socks5_connect_failed")
+	}
+	// DNS aliases can resolve to the local listener even when the entered
+	// hostname passed validation. Close before sending any SOCKS handshake.
+	if peer, ok := conn.RemoteAddr().(*net.TCPAddr); ok && !endpoint.allowLoopbackForTest &&
+		(peer.IP.IsLoopback() || peer.IP.IsUnspecified()) {
+		_ = conn.Close()
+		return nil, errors.New("socks5_endpoint_loopback")
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	ok := false
