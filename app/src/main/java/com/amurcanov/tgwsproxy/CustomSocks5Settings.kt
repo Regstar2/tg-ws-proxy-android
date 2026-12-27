@@ -3,7 +3,9 @@ package com.amurcanov.tgwsproxy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -12,7 +14,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -45,61 +48,74 @@ internal fun CustomSocks5Settings(
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<CustomSocks5Error?>(null) }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(g.sm)) {
-        Text(stringResource(R.string.custom_socks5_intro), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilledTonalButton(
-            onClick = { error = null; editingId = null; showEditor = true },
-            enabled = records.size < CustomSocks5Validation.MAX_PROXIES,
-            modifier = Modifier.fillMaxWidth().heightIn(min = g.minTouch).testTag("customSocks5.add"),
-            shape = g.buttonShape,
-        ) { Text(stringResource(R.string.custom_socks5_add)) }
-        if (records.size >= CustomSocks5Validation.MAX_PROXIES) {
-            Text(stringResource(R.string.custom_socks5_error_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (records.isEmpty()) {
-            Text(stringResource(R.string.custom_socks5_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        error?.let {
-            Text(stringResource(it.messageRes()), color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.testTag("customSocks5.error"))
-        }
-        records.forEach { proxy ->
-            Card(
-                modifier = Modifier.fillMaxWidth().testTag("customSocks5.row.${proxy.id}"),
-                shape = g.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            ) {
-                Column(Modifier.padding(g.cardPadding), verticalArrangement = Arrangement.spacedBy(g.sm)) {
-                    Text(proxy.name, style = MaterialTheme.typography.titleMedium)
-                    Text(proxy.endpoint, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val label = stringResource(R.string.custom_socks5_visible)
-                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Switch(
-                            checked = proxy.visible,
-                            onCheckedChange = { visible ->
-                                error = onChange(records.map { if (it.id == proxy.id) it.copy(visible = visible) else it })
-                            },
-                            modifier = Modifier.heightIn(min = g.minTouch)
-                                .semantics { contentDescription = label }
-                                .testTag("customSocks5.visible.${proxy.id}"),
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { error = null; editingId = proxy.id; showEditor = true },
-                            modifier = Modifier.heightIn(min = g.minTouch).testTag("customSocks5.edit.${proxy.id}")) {
-                            Text(stringResource(R.string.custom_socks5_edit))
+    // The parent provides a finite viewport and has already consumed system bars.
+    // Only the records scroll; the primary CTA remains below them.
+    Column(modifier.fillMaxSize().imePadding().testTag("customSocks5.screen"),
+        verticalArrangement = Arrangement.spacedBy(g.sm)) {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .testTag("customSocks5.list"),
+            verticalArrangement = Arrangement.spacedBy(g.sm),
+        ) {
+            Text(stringResource(R.string.custom_socks5_intro), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (records.size >= CustomSocks5Validation.MAX_PROXIES) {
+                Text(stringResource(R.string.custom_socks5_error_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (records.isEmpty()) {
+                Text(stringResource(R.string.custom_socks5_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            records.forEach { proxy ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().testTag("customSocks5.row.${proxy.id}"),
+                    shape = g.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(Modifier.padding(g.cardPadding), verticalArrangement = Arrangement.spacedBy(g.sm)) {
+                        Text(proxy.name, style = MaterialTheme.typography.titleMedium)
+                        Text(proxy.endpoint, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            val label = stringResource(R.string.custom_socks5_visible)
+                            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = proxy.visible,
+                                onCheckedChange = { visible ->
+                                    error = onChange(records.map { if (it.id == proxy.id) it.copy(visible = visible) else it })
+                                },
+                                modifier = Modifier.heightIn(min = g.minTouch)
+                                    .semantics { contentDescription = label }
+                                    .testTag("customSocks5.visible.${proxy.id}"),
+                            )
                         }
-                        TextButton(onClick = { error = null; deleteId = proxy.id },
-                            modifier = Modifier.heightIn(min = g.minTouch).testTag("customSocks5.delete.${proxy.id}")) {
-                            Text(stringResource(R.string.custom_socks5_delete))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { error = null; editingId = proxy.id; showEditor = true },
+                                modifier = Modifier.heightIn(min = g.minTouch).testTag("customSocks5.edit.${proxy.id}")) {
+                                Text(stringResource(R.string.custom_socks5_edit))
+                            }
+                            TextButton(onClick = { error = null; deleteId = proxy.id },
+                                modifier = Modifier.heightIn(min = g.minTouch).testTag("customSocks5.delete.${proxy.id}")) {
+                                Text(stringResource(R.string.custom_socks5_delete))
+                            }
                         }
                     }
                 }
             }
         }
+        error?.let {
+            Text(stringResource(it.messageRes()), color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("customSocks5.error"))
+        }
+        Button(
+            onClick = { error = null; editingId = null; showEditor = true },
+            enabled = records.size < CustomSocks5Validation.MAX_PROXIES,
+            modifier = Modifier.fillMaxWidth().heightIn(min = g.minTouch).testTag("customSocks5.add"),
+            shape = g.buttonShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+        ) { Text(stringResource(R.string.custom_socks5_add)) }
     }
 
     if (showEditor) {

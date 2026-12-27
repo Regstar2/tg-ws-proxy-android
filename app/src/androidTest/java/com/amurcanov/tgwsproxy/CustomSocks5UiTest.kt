@@ -1,14 +1,30 @@
 package com.amurcanov.tgwsproxy
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTheme
+import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
+import kotlin.math.abs
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -58,13 +74,11 @@ class CustomSocks5UiTest {
         compose.setContent {
             MaterialTheme {
                 var records by remember { mutableStateOf(emptyList<CustomSocks5Proxy>()) }
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    CustomSocks5Settings(records, { next -> records = next; saved = next; null })
-                }
+                CustomSocks5Settings(records, { next -> records = next; saved = next; null })
             }
         }
         fun add(name: String, host: String) {
-            compose.onNodeWithTag("customSocks5.add").performScrollTo().performClick()
+            compose.onNodeWithTag("customSocks5.add").assertIsDisplayed().performClick()
             compose.onNodeWithTag("customSocks5.name").performTextInput(name)
             compose.onNodeWithTag("customSocks5.host").performTextInput(host)
             compose.onNodeWithTag("customSocks5.save").performClick()
@@ -86,5 +100,48 @@ class CustomSocks5UiTest {
             assertTrue(saved[1].visible)
         }
         compose.onNodeWithTag("customSocks5.row.${second.id}").performScrollTo().assertExists()
+    }
+
+    @Test fun primaryAddStaysAtBottomAt320dpAndLargeFontInBothThemes() {
+        val records = (1..10).map { index ->
+            CustomSocks5Proxy("00000000-0000-4000-8000-${index.toString().padStart(12, '0')}",
+                "Proxy $index", "proxy$index.example", 1080 + index)
+        }
+        val dark = mutableStateOf(true)
+        compose.setContent {
+            RegstarUiTheme(dark.value) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.widthIn(max = 320.dp).fillMaxWidth().fillMaxHeight()) {
+                            CustomSocks5Settings(records, { null })
+                        }
+                    }
+                }
+            }
+        }
+        val add = compose.onNodeWithTag("customSocks5.add").assertIsDisplayed()
+        val before = add.fetchSemanticsNode().boundsInRoot
+        val screen = compose.onNodeWithTag("customSocks5.screen").fetchSemanticsNode().boundsInRoot
+        val list = compose.onNodeWithTag("customSocks5.list").fetchSemanticsNode().boundsInRoot
+        assertTrue("CTA should be at the safe bottom", abs(screen.bottom - before.bottom) <= 2f)
+        assertTrue("Scrolling list must not overlap CTA", list.bottom <= before.top)
+        compose.onNodeWithTag("customSocks5.row.${records.last().id}").performScrollTo().assertIsDisplayed()
+        assertEquals(before, add.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+
+        fun assertPrimaryColor(darkTheme: Boolean) {
+            val pixels = add.captureToImage().toPixelMap()
+            val actual = pixels[(pixels.width / 12).coerceAtLeast(1), pixels.height / 2]
+            val expected = RegstarUiTokens.palette(darkTheme).colors.primary
+            assertTrue("CTA must use the Regstar primary accent",
+                abs(actual.red - expected.red) < 0.05f &&
+                    abs(actual.green - expected.green) < 0.05f &&
+                    abs(actual.blue - expected.blue) < 0.05f)
+        }
+        assertPrimaryColor(true)
+        compose.runOnIdle { dark.value = false }
+        compose.waitForIdle()
+        assertPrimaryColor(false)
+        add.assertIsDisplayed()
     }
 }
