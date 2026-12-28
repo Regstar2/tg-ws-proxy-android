@@ -38,6 +38,25 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".TelegramHomeWidget" android:exported="false"
+            android:label="@string/widget_name" android:icon="@mipmap/ic_launcher_tgwsproxy_v2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_telegram_info" />
+        </receiver>
+        <activity android:name=".WidgetConfigureActivity" android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <activity android:name=".WidgetLaunchActivity" android:exported="false"
+            android:launchMode="singleTop" android:taskAffinity="${applicationId}.widget"
+            android:excludeFromRecents="true" android:noHistory="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"
+            android:theme="@style/TgWsProxyWidgetHandoff" />
+
         <activity
             android:name="com.amurcanov.tgwsproxy.FeedbackActivity"
             android:exported="false"

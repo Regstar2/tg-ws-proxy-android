@@ -59,6 +59,8 @@ class ProxyService : Service() {
     private var currentFrontend: LocalProxyFrontend = localProxyFrontendFor(LocalProxyFrontendType.DEFAULT)
 
     companion object {
+        @Volatile internal var activeWidgetLink: String? = null
+            private set
         const val ACTION_START = "com.amurcanov.tgwsproxy.START"
         const val ACTION_STOP = "com.amurcanov.tgwsproxy.STOP"
         const val ACTION_RECONNECT = "com.amurcanov.tgwsproxy.RECONNECT"
@@ -189,6 +191,7 @@ class ProxyService : Service() {
                     }
                 }
             } catch (error: Exception) {
+                activeWidgetLink = null
                 _isRunning.value = false
                 ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
                 stopForegroundServiceNotification()
@@ -327,6 +330,7 @@ class ProxyService : Service() {
         }
         if (_isRunning.value) {
             stopNativeOnly()
+            activeWidgetLink = null
             _isRunning.value = false
         }
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.STARTING) }
@@ -349,6 +353,7 @@ class ProxyService : Service() {
         saveLastConfig(port, ips, poolSize, frontendType)
         if (allowTileConfirmation) ProxyTileStartPolicy.confirmSuccessfulStart(this)
         speedSampler.reset()
+        activeWidgetLink = WidgetProxyDelivery.endpoint(frontendType, config)
         _isRunning.value = true
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.RUNNING) }
         startMetricsLoop()
@@ -398,10 +403,12 @@ class ProxyService : Service() {
         if (allowTileConfirmation) ProxyTileStartPolicy.confirmSuccessfulStart(this)
         speedSampler.reset()
         currentFrontend = frontend
+        activeWidgetLink = WidgetProxyDelivery.endpoint(LocalProxyFrontendType.MTPROTO_EXPERIMENTAL, config)
+        val confirmedRuntime = readRuntimeMetrics(LocalProxyFrontendType.MTPROTO_EXPERIMENTAL)
         _isRunning.value = true
         ProxyRuntimeState.update {
             it.copy(
-                runtime = readRuntimeMetrics(LocalProxyFrontendType.MTPROTO_EXPERIMENTAL),
+                runtime = confirmedRuntime,
                 serviceStatus = ProxyServiceStatus.RUNNING,
             )
         }
@@ -527,6 +534,7 @@ class ProxyService : Service() {
         val message = result.message.ifBlank { "Proxy frontend start failed: ${frontend.type}" }
         Log.w("ProxyService", message)
         if (!wasRunning) {
+            activeWidgetLink = null
             _isRunning.value = false
             ProxyRuntimeState.update {
                 it.copy(serviceStatus = ProxyServiceStatus.ERROR)
@@ -627,6 +635,7 @@ class ProxyService : Service() {
         ProxyQuickSettingsTileService.requestRefresh(this)
         updateNotification(force = true)
         stopNativeOnly()
+        activeWidgetLink = null
         _isRunning.value = false
         Thread.sleep(400)
         currentFrontend = frontend
@@ -648,6 +657,7 @@ class ProxyService : Service() {
         }
         if (allowTileConfirmation) ProxyTileStartPolicy.confirmSuccessfulStart(this)
         speedSampler.reset()
+        activeWidgetLink = WidgetProxyDelivery.endpoint(frontend.type, config)
         _isRunning.value = true
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.RUNNING) }
         startMetricsLoop()
@@ -670,6 +680,7 @@ class ProxyService : Service() {
         metricsJob = null
         runCatching { stopNativeOnly() }
         PersistentLogStore.flushAsync()
+        activeWidgetLink = null
         _isRunning.value = false
         ProxyRuntimeState.reset()
         stopForegroundServiceNotification()
@@ -749,17 +760,7 @@ class ProxyService : Service() {
                 val previousRoute = ProxyRuntimeState.uiMetrics.value.runtime.currentRouteKind
                 val confirmedRouteChanged = runtime.currentRouteKind.isNotBlank() &&
                     runtime.currentRouteKind != previousRoute
-                ProxyRuntimeState.update {
-                    it.copy(
-                        runtime = runtime,
-                        downloadBps = downBps,
-                        uploadBps = upBps,
-                        serviceStatus = when (it.serviceStatus) {
-                            ProxyServiceStatus.RECONNECTING -> ProxyServiceStatus.RECONNECTING
-                            else -> ProxyServiceStatus.RUNNING
-                        },
-                    )
-                }
+                ProxyRuntimeState.recordSample(runtime, downBps, upBps)
                 launch(Dispatchers.Main) {
                     // Show a newly connected backend promptly; regular speed/status
                     // refreshes remain throttled by ProxyNotificationUpdateGate.
@@ -1069,6 +1070,7 @@ class ProxyService : Service() {
         if (_isRunning.value) {
             runCatching { stopNativeOnly() }
         }
+        activeWidgetLink = null
         _isRunning.value = false
         ProxyRuntimeState.reset()
         ProxyQuickSettingsTileService.requestRefresh(this)

@@ -1,0 +1,9 @@
+<resources>
+    <string name="widget_editor_title">Widget settings</string>
+    <string name="widget_caption_field">Home screen label</string>
+    <string name="widget_caption_help">Up to %1$d characters. Leave empty to use the default label.</string>
+    <string name="widget_caption_preview">Widget preview</string>
+    <string name="widget_caption_reset">Use default label</string>
+    <string name="widget_caption_save">Save widget</string>
+    <string name="widget_caption_accessibility">%1$s. Start proxy and apply in %2$s, or stop proxy</string>
+</resources>

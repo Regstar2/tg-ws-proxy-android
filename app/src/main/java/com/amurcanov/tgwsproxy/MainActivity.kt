@@ -1509,18 +1509,19 @@ private fun ProxyScreen(
         context.startService(stopIntent)
     }
 
-    val applyInTelegramAction by rememberUpdatedState {
-        if (localProxyFrontendType == LocalProxyFrontendType.MTPROTO_EXPERIMENTAL) {
-            val proxyUrl = MtProtoTelegramLinkBuilder.tgUri(mtProtoConfigFromInput())
-            if (proxyUrl == null) {
-                Toast.makeText(context, context.getString(R.string.mtproto_link_unavailable), Toast.LENGTH_SHORT).show()
-                return@rememberUpdatedState
-            }
+    val applyInTelegramAction by rememberUpdatedState { client: String ->
+        val proxyUrl = if (localProxyFrontendType == LocalProxyFrontendType.MTPROTO_EXPERIMENTAL)
+            MtProtoTelegramLinkBuilder.tgUri(mtProtoConfigFromInput())
+        else "tg://socks?server=127.0.0.1&port=${portText.toIntOrNull() ?: DEFAULT_LOCAL_PROXY_PORT}"
+        if (proxyUrl == null) {
+            Toast.makeText(context, R.string.mtproto_link_unavailable, Toast.LENGTH_SHORT).show()
+        } else if (client.isEmpty()) {
             openTelegram(context, proxyUrl)
-        } else {
-            val port = portText.toIntOrNull() ?: DEFAULT_LOCAL_PROXY_PORT
-            val proxyUrl = "tg://socks?server=127.0.0.1&port=$port"
-            openTelegram(context, proxyUrl)
+        } else if (!WidgetProxyDelivery.deliver(proxyUrl, client) { request ->
+            context.startActivity(Intent(request.action, Uri.parse(request.uri)).setPackage(request.packageName))
+            true
+        }) {
+            Toast.makeText(context, R.string.widget_client_link_unsupported, Toast.LENGTH_SHORT).show()
         }
     }
     val mtProtoUiStatus = MtProtoUiStatusResolver.resolve(
@@ -1831,9 +1832,7 @@ private fun ProxyScreen(
                             proxyAddress = proxyAddress,
                             proxyTypeLabel = stringResource(settingsFrontendLabelRes(localProxyFrontendType)),
                             activeRouteLabel = stringResource(settingsActiveRouteLabelRes(isRunning, uiMetrics.runtime)),
-                            applyRecommendedEnabled = !isRunning,
                             onNavigate = { settingsPage = it },
-                            onApplyRecommendedRoutes = applyRecommendedRoutes,
                         )
                     }
                     SettingsPage.CONNECTION -> {

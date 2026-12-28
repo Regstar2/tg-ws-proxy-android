@@ -51,7 +51,6 @@ class ProxyQuickSettingsTileTest {
         listOf(
             ProxyServiceStatus.STOPPED,
             ProxyServiceStatus.STARTING,
-            ProxyServiceStatus.RECONNECTING,
             ProxyServiceStatus.ERROR,
         ).forEach { status ->
             assertTileState(
@@ -66,7 +65,7 @@ class ProxyQuickSettingsTileTest {
     }
 
     @Test
-    fun pendingStartAndReconnectAreNotClickableOrActive() {
+    fun startIsNotClickableAndReconnectCanOnlyBeStopped() {
         assertTileState(
             ProxyServiceStatus.STOPPED, false,
             ProxyTileClickAction.NONE, active = false, transitioning = true,
@@ -78,11 +77,11 @@ class ProxyQuickSettingsTileTest {
         )
         assertTileState(
             ProxyServiceStatus.RECONNECTING, true,
-            ProxyTileClickAction.NONE, active = false, transitioning = true,
+            ProxyTileClickAction.STOP, active = false, transitioning = true,
         )
         assertTileState(
             ProxyServiceStatus.RECONNECTING, false,
-            ProxyTileClickAction.NONE, active = false, transitioning = true,
+            ProxyTileClickAction.STOP, active = false, transitioning = true,
         )
     }
 
@@ -108,12 +107,30 @@ class ProxyQuickSettingsTileTest {
         val running = ProxyTileStateMapper.resolve(ProxyServiceStatus.RUNNING, true)
         val stopped = ProxyTileStateMapper.resolve(ProxyServiceStatus.STOPPED, false)
         val inconsistent = ProxyTileStateMapper.resolve(ProxyServiceStatus.STOPPED, true)
-        assertEquals(ProxyTileClickAction.STOP, ProxyTileStateMapper.actionForTap(running, true))
-        assertEquals(ProxyTileClickAction.START, ProxyTileStateMapper.actionForTap(stopped, false))
-        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(running, false))
-        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(stopped, true))
-        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(running, null))
-        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(inconsistent, false))
+        assertEquals(ProxyTileClickAction.STOP, ProxyTileStateMapper.actionForTap(running, true, running.clickAction))
+        assertEquals(ProxyTileClickAction.START, ProxyTileStateMapper.actionForTap(stopped, false, stopped.clickAction))
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(running, false, running.clickAction))
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(stopped, true, stopped.clickAction))
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(running, null, running.clickAction))
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(inconsistent, false, inconsistent.clickAction))
+    }
+
+    @Test
+    fun reconnectCancelNeverStartsStoppedServiceOrQueuesTwoStops() {
+        for (running in listOf(false, true)) {
+            val reconnect = ProxyTileStateMapper.resolve(ProxyServiceStatus.RECONNECTING, running)
+            assertFalse(reconnect.active)
+            assertEquals(ProxyTileClickAction.STOP, ProxyTileStateMapper.actionForTap(
+                reconnect, false, ProxyTileClickAction.STOP))
+            assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(
+                reconnect, false, ProxyTileClickAction.START))
+            assertEquals(ProxyTileClickAction.NONE,
+                ProxyTileStateMapper.resolve(ProxyServiceStatus.RECONNECTING, running, stopping = true).clickAction)
+        }
+        val stopped = ProxyTileStateMapper.resolve(ProxyServiceStatus.STOPPED, false)
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(
+            stopped, false, ProxyTileClickAction.STOP))
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(stopped, false, null))
     }
 
     @Test

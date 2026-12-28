@@ -1,0 +1,9 @@
+<resources>
+    <string name="widget_editor_title">Настройка виджета</string>
+    <string name="widget_caption_field">Подпись на рабочем столе</string>
+    <string name="widget_caption_help">До %1$d символов. Оставьте пустым для стандартной подписи.</string>
+    <string name="widget_caption_preview">Предпросмотр виджета</string>
+    <string name="widget_caption_reset">Вернуть стандартную подпись</string>
+    <string name="widget_caption_save">Сохранить виджет</string>
+    <string name="widget_caption_accessibility">%1$s. Включить прокси и применить в %2$s или выключить</string>
+</resources>
