@@ -2,7 +2,15 @@
 
 All notable user-facing changes are listed here. Detailed notes for older releases: [docs/releases/](docs/releases/).
 
-## 1.11.11 (unreleased)
+## 1.11.12 (unreleased)
+
+[Что нового](docs/releases/v1.11.12.md) · [What's new](docs/releases/v1.11.12_EN.md)
+
+- Виджеты 1×1 переключают локальный прокси или запускают и открывают выбранный клиент. Режим, клиент и подпись сохраняются отдельно для каждого виджета.
+- Свои SOCKS5-серверы можно расположить в разном порядке для Wi-Fi и мобильной сети. Доступна авторизация по логину и паролю.
+- Плитка в шторке отражает состояние локального сервиса. Добавление и удаление доступны в редакторе Android; ранее закреплённые плитки не удаляются.
+
+## 1.11.11 ([GitHub Release](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.11))
 
 [Заметки RU](docs/releases/v1.11.11.md) · [English notes](docs/releases/v1.11.11_EN.md)
 

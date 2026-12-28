@@ -33,9 +33,9 @@ TgWsProxy does not create a system VPN or automatically route traffic from other
 ## Project status
 
 **Latest published release:** [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)  
-**Source version:** 1.11.11 (`versionCode 67`). [Version notes](docs/releases/v1.11.11_EN.md).
+**Source version:** 1.11.12 (`versionCode 68`). [Version notes](docs/releases/v1.11.12_EN.md).
 
-**Status:** v1.11.11 is being prepared and has not been published. [Release checklist](docs/releases/RELEASE_CHECKLIST.md).
+**Next release:** [v1.11.12](docs/releases/v1.11.12_EN.md) is in preparation; [v1.11.11](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.11) is published. [Release checklist](docs/releases/RELEASE_CHECKLIST.md).
 
 **Android application ID:** `io.github.regstar2.tgwsproxy`. The app installs alongside the original `com.amurcanov.tgwsproxy` package; settings and data are not migrated automatically. Both local proxies cannot listen on the same port simultaneously.
 
@@ -155,7 +155,7 @@ In-place updates require a matching `applicationId` and compatible signing ident
 
 Without a masking domain, the link uses a `dd<32 hex chars>` secret. With a configured domain, it uses `ee<secret><domain_hex>`.
 
-To copy the configuration for another Telegram client on the **same device**, tap the copy icon next to the proxy address on the home screen. In MTProto mode, it copies an `https://t.me/proxy` link with the current host, port and secret, including the Fake TLS domain when configured. This is the same link produced by **Settings → Connection → Copy link**. Open it in a client that supports proxy links; **Apply in Telegram** still opens Telegram directly.
+To copy the configuration for another Telegram client on the **same device**, tap the copy icon next to the proxy address on the home screen. In MTProto mode, it copies an `https://t.me/proxy` link with the current host, port and secret, including the Fake TLS domain when configured. This is the same link produced by **Settings → Connection → Copy link**. Open it in a client that supports proxy links; choose your client in the **Apply in …** button. To start from the home screen, add a [widget for that client](docs/releases/v1.11.12_EN.md).
 
 **Do not publish the copied MTProto link:** it contains the proxy secret. The local address `127.0.0.1` is accessible only from the device running TgWsProxy.
 
@@ -405,7 +405,7 @@ AI tools were used for selected parts of the code, tests, and documentation. The
 
 Open the Android Quick Settings panel, tap **Edit**, and add **TgWsProxy**. The app does not change pinned tiles. After verifying the new tile, you can remove **TgWsProxy (legacy tile)** in the same editor. Tapping the tile starts or stops the local proxy service; it does not configure Telegram or provide a system-wide VPN.
 
-As of **v1.11.5**, every tile start rebuilds the runtime from **current saved settings and the active network**. Changing Wi-Fi ↔ mobile data or the route no longer requires another in-app start when the new settings are valid. Initial setup still requires one successful in-app proxy start; invalid current settings are rejected without falling back to an old runtime. The tile shows “Connecting” during preparation and only becomes ACTIVE once the frontend is truly RUNNING. Duplicate taps while starting/reconnecting are ignored. Tile layout and update timing depend on Android/OEM SystemUI.
+As of **v1.11.5**, every tile start rebuilds the runtime from **current saved settings and the active network**. Changing Wi-Fi ↔ mobile data or the route no longer requires another in-app start when the new settings are valid. Initial setup still requires one successful in-app proxy start; invalid current settings are rejected without falling back to an old runtime. The tile shows “Connecting” during preparation and only becomes ACTIVE once the frontend is truly RUNNING. You can request a stop while it is reconnecting; extra taps do not duplicate an accepted command. Tile layout and update timing depend on Android/OEM SystemUI.
 
 ## Limitations
 
