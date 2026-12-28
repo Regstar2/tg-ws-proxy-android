@@ -186,59 +186,12 @@ fun SettingsNavigationRow(
 }
 
 @Composable
-fun SettingsQuickActionsCard(
-    onApplyRecommendedRoutes: () -> Unit,
-    onCheckRoutes: () -> Unit,
-    applyEnabled: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = RegstarUiTokens.geometry.sectionGap),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(RegstarUiTokens.geometry.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_quick_actions_title),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            FilledTonalButton(
-                onClick = onApplyRecommendedRoutes,
-                enabled = applyEnabled,
-                modifier = Modifier.fillMaxWidth().heightIn(min = RegstarUiTokens.geometry.minTouch),
-                shape = RegstarUiTokens.geometry.buttonShape,
-            ) {
-                Text(stringResource(R.string.settings_apply_recommended_routes))
-            }
-            OutlinedButton(
-                onClick = onCheckRoutes,
-                modifier = Modifier.fillMaxWidth().heightIn(min = RegstarUiTokens.geometry.minTouch),
-                shape = RegstarUiTokens.geometry.buttonShape,
-            ) {
-                Text(stringResource(R.string.settings_check_routes))
-            }
-        }
-    }
-}
-
-@Composable
 fun SettingsHomeScreen(
     networkLabel: String,
     proxyAddress: String,
     proxyTypeLabel: String,
     activeRouteLabel: String,
-    applyRecommendedEnabled: Boolean,
     onNavigate: (SettingsPage) -> Unit,
-    onApplyRecommendedRoutes: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -263,10 +216,6 @@ fun SettingsHomeScreen(
             },
             onAppClick = { onNavigate(SettingsPage.APP) },
         )
-        SettingsQuickActionsCard(
-            onApplyRecommendedRoutes = onApplyRecommendedRoutes,
-            onCheckRoutes = { onNavigate(SettingsPage.DIAGNOSTICS_LOGS) },
-            applyEnabled = applyRecommendedEnabled,
-        )
+        RegstarDeveloperSupportButton(subtle = true) { openDeveloperSupport(context, it) }
     }
 }

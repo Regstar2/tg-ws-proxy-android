@@ -37,6 +37,9 @@ internal fun AppSettingsSections(
             )
             NotificationSettingsSection(notificationPrefs, onNotificationPrefsChange)
         }
+        CollapsibleSettingsSection(titleRes = R.string.widget_section_title, initiallyExpanded = false) {
+            WidgetSettingsSection()
+        }
         CollapsibleSettingsSection(
             titleRes = R.string.section_autostart,
             initiallyExpanded = false,

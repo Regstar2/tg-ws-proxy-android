@@ -49,6 +49,8 @@ internal object ProxyTileStateMapper {
             status == ProxyServiceStatus.RECONNECTING ||
             inconsistent
         val action = when {
+            !preparingStart && !stopping && status == ProxyServiceStatus.RECONNECTING ->
+                ProxyTileClickAction.STOP // Queue an explicit cancellation; not a claim of readiness.
             transitioning -> ProxyTileClickAction.NONE
             active -> ProxyTileClickAction.STOP
             status == ProxyServiceStatus.STOPPED || status == ProxyServiceStatus.ERROR ->
@@ -58,8 +60,14 @@ internal object ProxyTileStateMapper {
         return ProxyTileState(active && !transitioning, transitioning, action)
     }
 
-    fun actionForTap(state: ProxyTileState, publishedActive: Boolean?): ProxyTileClickAction {
-        return if (publishedActive != null && publishedActive == state.active) {
+    fun actionForTap(
+        state: ProxyTileState,
+        publishedActive: Boolean?,
+        publishedAction: ProxyTileClickAction?,
+    ): ProxyTileClickAction {
+        // INACTIVE can mean start when stopped or cancel a reconnect. Never turn
+        // a late cancel tap into START merely because both paint the same color.
+        return if (publishedAction == state.clickAction && publishedActive == state.active) {
             state.clickAction
         } else {
             ProxyTileClickAction.NONE
@@ -78,6 +86,7 @@ class ProxyQuickSettingsTileService : TileService() {
     private var listeningJob: Job? = null
     private var preparingStart = false
     private var stopping = false
+    private var lastPublishedAction: ProxyTileClickAction? = null
     private var lastLoggedTileState: String? = null
 
     override fun onStartListening() {
@@ -106,7 +115,7 @@ class ProxyQuickSettingsTileService : TileService() {
             Tile.STATE_INACTIVE -> false
             else -> null
         }
-        val action = ProxyTileStateMapper.actionForTap(state, publishedActive)
+        val action = ProxyTileStateMapper.actionForTap(state, publishedActive, lastPublishedAction)
         if (action == ProxyTileClickAction.NONE) {
             Log.i(TAG, "TILE_CLICK_IGNORED running=$running status=${status.name} tile_state=${qsTile?.state} action=${state.clickAction.name}")
             refreshTile()
@@ -223,7 +232,7 @@ class ProxyQuickSettingsTileService : TileService() {
     }
 
     private fun androidTileState(state: ProxyTileState): Int = when {
-        state.transitioning -> Tile.STATE_UNAVAILABLE
+        state.clickAction == ProxyTileClickAction.NONE -> Tile.STATE_UNAVAILABLE
         state.active -> Tile.STATE_ACTIVE
         else -> Tile.STATE_INACTIVE
     }
@@ -246,6 +255,8 @@ class ProxyQuickSettingsTileService : TileService() {
             null
         }
         val subtitle = when {
+            status == ProxyServiceStatus.RECONNECTING && state.clickAction == ProxyTileClickAction.STOP ->
+                R.string.notification_status_reconnecting
             state.transitioning -> R.string.quick_tile_transitioning
             state.active -> R.string.quick_tile_on
             status == ProxyServiceStatus.ERROR -> R.string.quick_tile_error
@@ -263,6 +274,7 @@ class ProxyQuickSettingsTileService : TileService() {
             tile.stateDescription = getString(subtitle)
         }
         tile.updateTile()
+        lastPublishedAction = state.clickAction
 
         val stateKey = "${status.name}/$running/${state.active}/${state.transitioning}"
         if (stateKey != lastLoggedTileState) {
