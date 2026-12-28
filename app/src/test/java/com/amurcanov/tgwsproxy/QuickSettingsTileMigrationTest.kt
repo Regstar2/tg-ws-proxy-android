@@ -19,15 +19,14 @@ class QuickSettingsTileMigrationTest {
         assertEquals(listOf(R.string.quick_tile_manual_add), messages)
     }
 
-    @Test fun removeOnlyShowsTheEditorStepAndIgnoresAStaleAddCallback() {
+    @Test fun olderAddCallbackCannotOverwriteTheMostRecentAddResult() {
         val actions = QuickSettingsTileActions()
         val messages = mutableListOf<Int?>()
-        var complete: ((QuickSettingsAddOutcome) -> Unit)? = null
-        actions.add(true, { messages += it }) { complete = it }
-        assertEquals(listOf<Int?>(null), messages)
-        actions.remove({ messages += it })
-        requireNotNull(complete)(QuickSettingsAddOutcome.ADDED)
-        assertEquals(listOf(null, R.string.quick_tile_manual_remove), messages)
+        val callbacks = mutableListOf<(QuickSettingsAddOutcome) -> Unit>()
+        repeat(2) { actions.add(true, { messages += it }) { callbacks += it } }
+        callbacks[1](QuickSettingsAddOutcome.ALREADY_ADDED)
+        callbacks[0](QuickSettingsAddOutcome.NOT_ADDED)
+        assertEquals(listOf(null, null, R.string.quick_tile_already_added), messages)
     }
 
     @Test fun acceptedAddStillReportsTheActualSystemResult() {

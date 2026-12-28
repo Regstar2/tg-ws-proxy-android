@@ -35,7 +35,6 @@ internal fun quickSettingsAddOutcome(result: Int): QuickSettingsAddOutcome = whe
     else -> QuickSettingsAddOutcome.MANUAL
 }
 
-// Android exposes user-confirmed addition, but no public tile removal API for apps.
 internal class QuickSettingsTileActions {
     private var generation = 0L
 
@@ -60,11 +59,6 @@ internal class QuickSettingsTileActions {
                 })
             }
         }
-    }
-
-    fun remove(onMessage: (Int?) -> Unit) {
-        generation++
-        onMessage(R.string.quick_tile_manual_remove)
     }
 }
 
@@ -110,11 +104,6 @@ internal fun QuickSettingsTileSettingsSection(
             modifier = Modifier.fillMaxWidth().heightIn(min = g.minTouch),
             shape = g.buttonShape,
         ) { Text(stringResource(R.string.quick_tile_add_action)) }
-        OutlinedButton(
-            onClick = { actions.remove { message = it } },
-            modifier = Modifier.fillMaxWidth().heightIn(min = g.minTouch),
-            shape = g.buttonShape,
-        ) { Text(stringResource(R.string.quick_tile_remove_action)) }
 
         message?.let {
             Text(

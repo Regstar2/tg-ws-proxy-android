@@ -3,9 +3,7 @@
     <string name="quick_tile_section_title">Quick Settings tile</string>
     <string name="quick_tile_legacy_title">TgWsProxy (legacy tile)</string>
     <string name="quick_tile_add_action">Add</string>
-    <string name="quick_tile_remove_action">Remove</string>
     <string name="quick_tile_manual_add">Quick Settings → Edit → add TgWsProxy.</string>
-    <string name="quick_tile_manual_remove">Quick Settings → Edit → remove TgWsProxy.</string>
     <string name="quick_tile_added">Tile added.</string>
     <string name="quick_tile_already_added">Tile already added.</string>
     <string name="quick_tile_not_added">Tile not added.</string>
