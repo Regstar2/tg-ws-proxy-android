@@ -1,5 +1,6 @@
 package com.amurcanov.tgwsproxy
 
+import android.service.quicksettings.Tile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -93,10 +94,10 @@ class ProxyQuickSettingsTileTest {
     }
 
     @Test
-    fun stopRequestedKeepsActiveRuntimeUnavailableUntilStopIsConfirmed() {
+    fun requestedStopBlocksTapsButKeepsAConfirmedRunningProxyHighlighted() {
         assertTileState(
             ProxyServiceStatus.RUNNING, true,
-            ProxyTileClickAction.NONE, active = false, transitioning = true,
+            ProxyTileClickAction.NONE, active = true, transitioning = true,
             stopping = true,
         )
         assertTileState(
@@ -329,6 +330,52 @@ class ProxyQuickSettingsTileTest {
         assertTrue(gate.markDispatched(stop, 2000))
         assertNull(gate.receive(stop.id, stop.direction, 12000))
         assertNull(gate.pending.value)
+    }
+
+    @Test
+    fun androidHighlightMatchesConfirmedRuntimeNotTheLastCommand() {
+        fun paint(status: ProxyServiceStatus, running: Boolean, stopping: Boolean = false) =
+            ProxyTileStateMapper.androidState(ProxyTileStateMapper.resolve(status, running, stopping = stopping))
+        assertEquals(Tile.STATE_ACTIVE, paint(ProxyServiceStatus.RUNNING, true))
+        assertEquals(Tile.STATE_ACTIVE, paint(ProxyServiceStatus.RUNNING, true, stopping = true))
+        assertEquals(Tile.STATE_INACTIVE, paint(ProxyServiceStatus.STOPPED, false))
+        assertEquals(Tile.STATE_UNAVAILABLE, paint(ProxyServiceStatus.STARTING, false))
+        assertEquals(Tile.STATE_UNAVAILABLE, paint(ProxyServiceStatus.RUNNING, false))
+        assertEquals(Tile.STATE_INACTIVE, paint(ProxyServiceStatus.RECONNECTING, true))
+    }
+
+    @Test
+    fun publicationRetriesMissingTileButAKnownStopSupersedesOldActiveRetries() {
+        val tasks = mutableListOf<Pair<Long, () -> Unit>>()
+        val requests = mutableListOf<Pair<Int, Int>>()
+        val publisher = ProxyTilePublicationRequests(
+            schedule = { delay, task -> tasks += delay to task },
+            requestListening = { state, attempt -> requests += state to attempt },
+        )
+        publisher.request(Tile.STATE_ACTIVE)
+        tasks.removeAt(0).second()
+        publisher.request(Tile.STATE_INACTIVE)
+        publisher.request(Tile.STATE_INACTIVE)
+        tasks.sortedBy { it.first }.forEach { it.second() }
+        assertEquals(listOf(Tile.STATE_ACTIVE to 1, Tile.STATE_INACTIVE to 1,
+            Tile.STATE_INACTIVE to 2, Tile.STATE_INACTIVE to 3), requests)
+    }
+
+    @Test
+    fun aMatchingSubmissionCancelsUnnecessaryListeningRetries() {
+        val callbacks = mutableListOf<() -> Unit>()
+        val requests = mutableListOf<Int>()
+        val publisher = ProxyTilePublicationRequests(
+            schedule = { _, task -> callbacks += task },
+            requestListening = { _, attempt -> requests += attempt },
+        )
+        publisher.request(Tile.STATE_ACTIVE)
+        callbacks[0]()
+        publisher.submitted(Tile.STATE_INACTIVE)
+        callbacks[1]()
+        publisher.submitted(Tile.STATE_ACTIVE)
+        callbacks[2]()
+        assertEquals(listOf(1, 2), requests)
     }
 
     @Test

@@ -44,6 +44,7 @@ class ProxyService : Service() {
         },
     )
     private var metricsJob: Job? = null
+    private var tilePublicationJob: Job? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     // Native frontend commands must never overlap, including start/stop/reconfigure.
     private val commandDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -101,6 +102,10 @@ class ProxyService : Service() {
         PersistentLogStore.initIfNeeded(this)
         networkChangeMonitor = NetworkChangeMonitor(this, ::enqueueNetworkRecovery)
         networkChangeMonitor.start()
+        tilePublicationJob = serviceScope.launch {
+            tileLifecycleChanges(ProxyRuntimeState.uiMetrics, isRunning, ProxyTileCommandGate.shared.pending)
+                .collect { ProxyQuickSettingsTileService.requestStatePublication(this@ProxyService) }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -1120,6 +1125,7 @@ class ProxyService : Service() {
     }
 
     override fun onDestroy() {
+        tilePublicationJob?.cancel()
         commandScope.cancel()
         startupWakeLock.close()
         networkChangeMonitor.stop()
@@ -1131,6 +1137,7 @@ class ProxyService : Service() {
         activeWidgetLink = null
         _isRunning.value = false
         ProxyRuntimeState.reset()
+        ProxyQuickSettingsTileService.requestStatePublication(this)
         commandDispatcher.close()
         PersistentLogStore.flushAsync()
         super.onDestroy()
