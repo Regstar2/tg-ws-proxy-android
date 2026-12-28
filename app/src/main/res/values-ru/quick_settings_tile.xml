@@ -1,10 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quick_tile_section_title">Плитка быстрых настроек</string>
     <string name="quick_tile_legacy_title">TgWsProxy (старая плитка)</string>
-    <string name="quick_tile_add_action">Добавить</string>
-    <string name="quick_tile_manual_add">Шторка → «Изменить» → добавьте TgWsProxy.</string>
-    <string name="quick_tile_added">Плитка добавлена.</string>
-    <string name="quick_tile_already_added">Плитка уже добавлена.</string>
-    <string name="quick_tile_not_added">Плитка не добавлена.</string>
 </resources>
