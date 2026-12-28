@@ -20,7 +20,9 @@
     <string name="custom_socks5_auth">Use a username and password</string>
     <string name="custom_socks5_user">Username</string>
     <string name="custom_socks5_password">Password</string>
-    <string name="custom_socks5_auth_saved">Credentials are saved. Leave both fields blank to keep them, or enter both to replace them.</string>
+    <string name="custom_socks5_password_saved">Password is saved. Leave this field blank to keep it.</string>
+    <string name="custom_socks5_password_reenter">Enter the password again when changing the username or proxy address.</string>
+    <string name="custom_socks5_auth_unavailable">Saved credentials are unavailable. Enter them again.</string>
     <string name="custom_socks5_auth_warning">SOCKS5 does not encrypt these credentials in transit. Use a trusted connection.</string>
     <string name="custom_socks5_error_credentials">Enter both a username and a password, each 1–255 UTF-8 bytes.</string>
     <string name="custom_socks5_error_storage">Could not save credentials on this device. Try again.</string>

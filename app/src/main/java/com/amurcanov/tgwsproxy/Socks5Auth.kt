@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 import java.security.KeyStore
 import java.util.Base64
 import java.util.UUID
@@ -24,6 +26,31 @@ internal object Socks5Auth {
         return try { byteArrayOf(1, u.size.toByte()) + u + byteArrayOf(p.size.toByte()) + p }
         finally { u.fill(0); p.fill(0) }
     }
+
+    /** Decode only the login from a decrypted RFC 1929 frame for the editor. */
+    fun savedUsername(frame: ByteArray): String? {
+        if (frame.size !in 5..513 || frame[0] != 1.toByte()) return null
+        val userSize = frame[1].toInt() and 0xff
+        val passwordIndex = userSize + 2
+        if (userSize == 0 || passwordIndex >= frame.size) return null
+        val passwordSize = frame[passwordIndex].toInt() and 0xff
+        if (passwordSize == 0 || frame.size != passwordIndex + 1 + passwordSize) return null
+        return try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(frame, 2, userSize)).toString()
+        } catch (_: CharacterCodingException) {
+            null
+        }
+    }
+
+    fun canReuseSavedPair(
+        existing: CustomSocks5Proxy?,
+        edited: CustomSocks5Proxy,
+        savedUser: String?,
+        enteredUser: String,
+        enteredPassword: String,
+    ): Boolean = existing?.authRef != null && existing.id == edited.id &&
+        existing.host == edited.host && existing.port == edited.port &&
+        savedUser != null && enteredUser == savedUser && enteredPassword.isEmpty()
 
     private const val PREFIX = "@custom_socks5_routes="
 
@@ -80,6 +107,11 @@ internal class Socks5CredentialVault(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE, key(create = false), GCMParameterSpec(128, bytes, 0, 12))
         cipher.updateAAD(aad(proxy, ref))
         return cipher.doFinal(bytes, 12, bytes.size - 12)
+    }
+
+    fun readUsername(proxy: CustomSocks5Proxy): String? {
+        val frame = read(proxy)
+        return try { Socks5Auth.savedUsername(frame) } finally { frame.fill(0) }
     }
 
     fun remove(ref: String) { file(ref).delete() }

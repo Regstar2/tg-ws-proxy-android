@@ -22,6 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -163,13 +164,28 @@ private fun CustomSocks5EditDialog(
     var visible by rememberSaveable(existing?.id) { mutableStateOf(existing?.visible ?: true) }
     var authenticated by rememberSaveable(existing?.id) { mutableStateOf(existing?.authRef != null) }
     // Never place credentials in the Activity saved-state Bundle.
-    var user by remember(existing?.id) { mutableStateOf("") }
+    var user by remember(existing?.id, existing?.authRef) { mutableStateOf("") }
+    var savedUser by remember(existing?.id, existing?.authRef) { mutableStateOf<String?>(null) }
+    var loadingCredentials by remember(existing?.id, existing?.authRef) { mutableStateOf(existing?.authRef != null) }
     var password by remember(existing?.id) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val vault = remember(context) { Socks5CredentialVault(context) }
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<CustomSocks5Error?>(null) }
+    LaunchedEffect(existing?.id, existing?.authRef) {
+        val saved = existing?.takeIf { it.authRef != null } ?: return@LaunchedEffect
+        val username = withContext(Dispatchers.IO) {
+            try { vault.readUsername(saved) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { null }
+        }
+        savedUser = username
+        user = username.orEmpty()
+        loadingCredentials = false
+    }
+    val sameLoginAndEndpoint = savedUser != null && user == savedUser &&
+        existing?.host == host && existing?.port == port.toIntOrNull()
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(if (existing == null) R.string.custom_socks5_add else R.string.custom_socks5_edit)) },
@@ -190,19 +206,27 @@ private fun CustomSocks5EditDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val label = stringResource(R.string.custom_socks5_auth)
                     Text(label, Modifier.weight(1f))
-                    Switch(checked = authenticated, onCheckedChange = {
-                        authenticated = it; user = ""; password = ""; error = null
+                    Switch(checked = authenticated, enabled = !loadingCredentials && !busy, onCheckedChange = {
+                        authenticated = it; user = if (it) savedUser.orEmpty() else ""; password = ""; error = null
                     }, modifier = Modifier.semantics { contentDescription = label }.testTag("customSocks5.auth"))
                 }
                 if (authenticated) {
-                    if (existing?.authRef != null) Text(stringResource(R.string.custom_socks5_auth_saved),
-                        style = MaterialTheme.typography.bodySmall)
+                    if (existing?.authRef != null && !loadingCredentials && savedUser == null) {
+                        Text(stringResource(R.string.custom_socks5_auth_unavailable),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     OutlinedTextField(user, { user = it; error = null }, singleLine = true,
+                        enabled = !loadingCredentials && !busy,
                         label = { Text(stringResource(R.string.custom_socks5_user)) },
                         keyboardOptions = KeyboardOptions(autoCorrect = false),
                         modifier = Modifier.fillMaxWidth().testTag("customSocks5.user"))
                     OutlinedTextField(password, { password = it; error = null }, singleLine = true,
+                        enabled = !loadingCredentials && !busy,
                         label = { Text(stringResource(R.string.custom_socks5_password)) },
+                        supportingText = if (password.isEmpty() && savedUser != null) {
+                            { Text(stringResource(if (sameLoginAndEndpoint) R.string.custom_socks5_password_saved
+                                else R.string.custom_socks5_password_reenter)) }
+                        } else null,
                         keyboardOptions = KeyboardOptions(autoCorrect = false, keyboardType = KeyboardType.Password),
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().testTag("customSocks5.password"))
@@ -218,13 +242,12 @@ private fun CustomSocks5EditDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy, onClick = {
+            TextButton(enabled = !busy && !loadingCredentials, onClick = {
                 val (record, problem) = CustomSocks5Validation.create(id, name, host, port, visible)
                 if (record == null) { error = problem; return@TextButton }
                 if (!authenticated) { error = onSave(record); return@TextButton }
-                if (existing?.authRef != null && user.isEmpty() && password.isEmpty() &&
-                    existing.host == record.host && existing.port == record.port) {
-                    error = onSave(record.copy(authRef = existing.authRef)); return@TextButton
+                if (Socks5Auth.canReuseSavedPair(existing, record, savedUser, user, password)) {
+                    error = onSave(record.copy(authRef = requireNotNull(existing?.authRef))); return@TextButton
                 }
                 val packet = Socks5Auth.packet(user, password)
                 if (packet == null) { error = CustomSocks5Error.CREDENTIALS; return@TextButton }

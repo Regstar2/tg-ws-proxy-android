@@ -20,7 +20,9 @@
     <string name="custom_socks5_auth">Использовать логин и пароль</string>
     <string name="custom_socks5_user">Логин</string>
     <string name="custom_socks5_password">Пароль</string>
-    <string name="custom_socks5_auth_saved">Данные сохранены. Оставьте оба поля пустыми, чтобы сохранить их, или введите новые логин и пароль.</string>
+    <string name="custom_socks5_password_saved">Пароль сохранён. Оставьте поле пустым, чтобы не менять его.</string>
+    <string name="custom_socks5_password_reenter">При смене логина или адреса введите пароль заново.</string>
+    <string name="custom_socks5_auth_unavailable">Сохранённые данные недоступны. Введите логин и пароль заново.</string>
     <string name="custom_socks5_auth_warning">SOCKS5 передаёт логин и пароль без шифрования. Используйте доверенное соединение.</string>
     <string name="custom_socks5_error_credentials">Введите логин и пароль: от 1 до 255 байт в UTF-8 для каждого поля.</string>
     <string name="custom_socks5_error_storage">Не удалось сохранить данные на этом устройстве. Попробуйте ещё раз.</string>

@@ -28,6 +28,7 @@ import kotlin.math.abs
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -127,6 +128,12 @@ class CustomSocks5UiTest {
             assertTrue(runCatching { vault.read(record.copy(host = "other.example")) }.isFailure)
             compose.onNodeWithText("fixture-user").assertDoesNotExist()
             compose.onNodeWithTag("customSocks5.edit.${record.id}").performScrollTo().performClick()
+            compose.waitUntil(10000) {
+                compose.onAllNodesWithText("fixture-user").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("fixture-user").assertExists()
+            compose.onNodeWithText("fixture-password").assertDoesNotExist()
+            compose.onNodeWithText(ctx.getString(R.string.custom_socks5_password_saved)).assertExists()
             compose.onNodeWithTag("customSocks5.save").performClick()
             compose.runOnIdle { assertEquals(record.authRef, saved?.authRef) }
         } finally { saved?.authRef?.let(vault::remove) }

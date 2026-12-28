@@ -16,6 +16,26 @@ class CustomSocks5AuthTest {
         }
     }
 
+    @Test fun editorReadsOnlyTheUsernameFromAValidUtf8Frame() {
+        val frame = requireNotNull(Socks5Auth.packet("логин", "fixture-password"))
+        assertEquals("логин", Socks5Auth.savedUsername(frame))
+        assertNull(Socks5Auth.savedUsername(frame.copyOf(frame.size - 1)))
+        assertNull(Socks5Auth.savedUsername(frame.clone().apply { this[0] = 2 }))
+        assertNull(Socks5Auth.savedUsername(byteArrayOf(1, 1, 0xff.toByte(), 1, 65)))
+    }
+
+    @Test fun editorKeepsSavedPasswordOnlyForTheSameLoginAndEndpoint() {
+        val saved = proxy.copy(authRef = ref)
+        val edited = proxy.copy(name = "Renamed", visible = false)
+        assertTrue(Socks5Auth.canReuseSavedPair(saved, edited, "original", "original", ""))
+        assertFalse(Socks5Auth.canReuseSavedPair(saved, edited, "original", "new", ""))
+        assertFalse(Socks5Auth.canReuseSavedPair(saved, edited.copy(port = 8080), "original", "original", ""))
+        assertFalse(Socks5Auth.canReuseSavedPair(saved, edited.copy(host = "other.example"), "original", "original", ""))
+        assertFalse(Socks5Auth.canReuseSavedPair(saved, edited, "original", "original", "replacement"))
+        assertFalse(Socks5Auth.canReuseSavedPair(saved, edited, null, "", ""))
+        assertFalse(Socks5Auth.canReuseSavedPair(proxy, edited, "original", "original", ""))
+    }
+
     @Test fun credentialsAreResolvedOnlyAtTheNativeBoundaryForTheExactSavedEndpoint() {
         val auth = proxy.copy(authRef = ref)
         val frame = requireNotNull(Socks5Auth.packet("fixture-user", "fixture-password"))

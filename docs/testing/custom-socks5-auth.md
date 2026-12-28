@@ -1,6 +1,6 @@
 # Custom SOCKS5 authentication
 
-The Custom proxy editor defaults to no authentication. Turn on **Use a username and password** to require RFC 1929 for that outbound endpoint. Fill both fields; each must contain 1–255 UTF-8 bytes. Opening a saved record never reveals either field. Leave both blank to retain the saved pair for an unchanged host and port, or supply both to rotate it. Disabling authentication or deleting the record removes its saved pair. Credentials restored from an Android backup are intentionally unavailable: re-enter them on the new device.
+The Custom proxy editor defaults to no authentication. Turn on **Use a username and password** to require RFC 1929 for that outbound endpoint. Fill both fields; each must contain 1–255 UTF-8 bytes. Opening a saved record shows the username without displaying the stored password. Leave the password field empty to retain the saved pair if the address, port and username are unchanged. Enter a password to replace it, or re-enter it when changing the username or endpoint. Disabling authentication or deleting the record removes its saved pair. Credentials restored from an Android backup are intentionally unavailable: re-enter them on the new device.
 
 SOCKS5 username/password authentication does not encrypt credentials on the network ([RFC 1929, §3](https://www.rfc-editor.org/rfc/rfc1929#section-3)). Use a trusted link or a separately protected connection.
 
