@@ -2,11 +2,11 @@
 <resources>
     <string name="quick_tile_section_title">Плитка быстрых настроек</string>
     <string name="quick_tile_legacy_title">TgWsProxy (старая плитка)</string>
-    <string name="quick_tile_migration_hint">Закреплённая плитка останется на месте. После проверки новой можно убрать «%1$s» в редакторе.</string>
-    <string name="quick_tile_manual_add">Чтобы добавить плитку вручную, откройте редактор быстрых настроек и выберите TgWsProxy.</string>
-    <string name="quick_tile_add_action">Добавить плитку</string>
-    <string name="quick_tile_added">Плитка TgWsProxy добавлена в быстрые настройки.</string>
-    <string name="quick_tile_already_added">Плитка TgWsProxy уже есть в быстрых настройках.</string>
+    <string name="quick_tile_add_action">Добавить</string>
+    <string name="quick_tile_remove_action">Удалить</string>
+    <string name="quick_tile_manual_add">Шторка → «Изменить» → добавьте TgWsProxy.</string>
+    <string name="quick_tile_manual_remove">Шторка → «Изменить» → уберите TgWsProxy.</string>
+    <string name="quick_tile_added">Плитка добавлена.</string>
+    <string name="quick_tile_already_added">Плитка уже добавлена.</string>
     <string name="quick_tile_not_added">Плитка не добавлена.</string>
-    <string name="quick_tile_add_failed">Android не добавил плитку. Попробуйте через редактор быстрых настроек.</string>
 </resources>

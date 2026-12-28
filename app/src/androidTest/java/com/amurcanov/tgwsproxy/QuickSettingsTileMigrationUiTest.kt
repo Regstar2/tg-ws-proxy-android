@@ -36,12 +36,14 @@ class QuickSettingsTileMigrationUiTest {
             }
         }
         compose.runOnIdle { assertEquals(0, requests) }
+        compose.onNodeWithText(label(R.string.quick_tile_manual_add)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.quick_tile_manual_remove)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.quick_tile_add_action)).performClick()
         compose.onNodeWithText(label(R.string.quick_tile_already_added)).assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, requests) }
     }
 
-    @Test fun olderAndroidShowsManualEditorWithoutLaunchingAnAddRequest() {
+    @Test fun olderAndroidShowsManualEditorOnlyAfterAddIsTapped() {
         compose.setContent {
             MaterialTheme {
                 QuickSettingsTileSettingsSection(canRequestAdd = false) { _, _ ->
@@ -49,8 +51,23 @@ class QuickSettingsTileMigrationUiTest {
                 }
             }
         }
-        compose.onNodeWithText(label(R.string.quick_tile_add_action)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.quick_tile_manual_add)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.quick_tile_add_action)).performClick()
         compose.onNodeWithText(label(R.string.quick_tile_manual_add)).assertIsDisplayed()
+    }
+
+    @Test fun removalOnlyShowsItsEditorStep() {
+        compose.setContent {
+            MaterialTheme {
+                QuickSettingsTileSettingsSection(canRequestAdd = true) { _, _ ->
+                    error("Remove must not dispatch the platform Add action")
+                }
+            }
+        }
+        compose.onNodeWithText(label(R.string.quick_tile_manual_remove)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.quick_tile_remove_action)).performClick()
+        compose.onNodeWithText(label(R.string.quick_tile_manual_remove)).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.quick_tile_added)).assertDoesNotExist()
     }
 
     @Test fun manifestPreservesLegacyAndRegistersTheNewTileWithDistinctLabels() {

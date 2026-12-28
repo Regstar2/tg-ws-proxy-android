@@ -12,6 +12,31 @@ class QuickSettingsTileMigrationTest {
         assertEquals(listOf(current, legacy), ProxyTileComponents.publicationTargets.map { it.name })
     }
 
+    @Test fun androidWithoutSystemAddShowsManualDirectionsOnlyAfterTheTap() {
+        val actions = QuickSettingsTileActions()
+        val messages = mutableListOf<Int?>()
+        actions.add(false, { messages += it }) { error("No platform call on older Android") }
+        assertEquals(listOf(R.string.quick_tile_manual_add), messages)
+    }
+
+    @Test fun removeOnlyShowsTheEditorStepAndIgnoresAStaleAddCallback() {
+        val actions = QuickSettingsTileActions()
+        val messages = mutableListOf<Int?>()
+        var complete: ((QuickSettingsAddOutcome) -> Unit)? = null
+        actions.add(true, { messages += it }) { complete = it }
+        assertEquals(listOf<Int?>(null), messages)
+        actions.remove({ messages += it })
+        requireNotNull(complete)(QuickSettingsAddOutcome.ADDED)
+        assertEquals(listOf(null, R.string.quick_tile_manual_remove), messages)
+    }
+
+    @Test fun acceptedAddStillReportsTheActualSystemResult() {
+        val actions = QuickSettingsTileActions()
+        val messages = mutableListOf<Int?>()
+        actions.add(true, { messages += it }) { complete -> complete(QuickSettingsAddOutcome.ALREADY_ADDED) }
+        assertEquals(listOf(null, R.string.quick_tile_already_added), messages)
+    }
+
     @Test fun onlySuccessfulSystemCallbacksAreReportedAsAdded() {
         assertEquals(QuickSettingsAddOutcome.ADDED,
             quickSettingsAddOutcome(StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED))

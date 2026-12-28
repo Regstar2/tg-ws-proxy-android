@@ -35,6 +35,39 @@ internal fun quickSettingsAddOutcome(result: Int): QuickSettingsAddOutcome = whe
     else -> QuickSettingsAddOutcome.MANUAL
 }
 
+// Android exposes user-confirmed addition, but no public tile removal API for apps.
+internal class QuickSettingsTileActions {
+    private var generation = 0L
+
+    fun add(
+        canRequestAdd: Boolean,
+        onMessage: (Int?) -> Unit,
+        requestPlatform: ((QuickSettingsAddOutcome) -> Unit) -> Unit,
+    ) {
+        val request = ++generation
+        if (!canRequestAdd) {
+            onMessage(R.string.quick_tile_manual_add)
+            return
+        }
+        onMessage(null)
+        requestPlatform { outcome ->
+            if (request == generation) {
+                onMessage(when (outcome) {
+                    QuickSettingsAddOutcome.ADDED -> R.string.quick_tile_added
+                    QuickSettingsAddOutcome.ALREADY_ADDED -> R.string.quick_tile_already_added
+                    QuickSettingsAddOutcome.NOT_ADDED -> R.string.quick_tile_not_added
+                    QuickSettingsAddOutcome.MANUAL -> R.string.quick_tile_manual_add
+                })
+            }
+        }
+    }
+
+    fun remove(onMessage: (Int?) -> Unit) {
+        generation++
+        onMessage(R.string.quick_tile_manual_remove)
+    }
+}
+
 private fun requestNewQuickSettingsTile(context: Context, onResult: (QuickSettingsAddOutcome) -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         onResult(QuickSettingsAddOutcome.MANUAL)
@@ -64,37 +97,26 @@ internal fun QuickSettingsTileSettingsSection(
 ) {
     val context = LocalContext.current
     val g = RegstarUiTokens.geometry
-    var outcome by remember { mutableStateOf<QuickSettingsAddOutcome?>(null) }
+    val actions = remember { QuickSettingsTileActions() }
+    var message by remember { mutableStateOf<Int?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(g.sm)) {
-        Text(
-            text = stringResource(R.string.quick_tile_migration_hint, stringResource(R.string.quick_tile_legacy_title)),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = stringResource(R.string.quick_tile_manual_add),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (canRequestAdd) {
-            OutlinedButton(
-                onClick = {
-                    outcome = null
-                    requestAdd(context) { outcome = it }
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = g.minTouch),
-                shape = g.buttonShape,
-            ) { Text(stringResource(R.string.quick_tile_add_action)) }
-        }
+        OutlinedButton(
+            onClick = {
+                actions.add(canRequestAdd, { message = it }) { complete ->
+                    requestAdd(context, complete)
+                }
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = g.minTouch),
+            shape = g.buttonShape,
+        ) { Text(stringResource(R.string.quick_tile_add_action)) }
+        OutlinedButton(
+            onClick = { actions.remove { message = it } },
+            modifier = Modifier.fillMaxWidth().heightIn(min = g.minTouch),
+            shape = g.buttonShape,
+        ) { Text(stringResource(R.string.quick_tile_remove_action)) }
 
-        val resultLabel = when (outcome) {
-            QuickSettingsAddOutcome.ADDED -> R.string.quick_tile_added
-            QuickSettingsAddOutcome.ALREADY_ADDED -> R.string.quick_tile_already_added
-            QuickSettingsAddOutcome.NOT_ADDED -> R.string.quick_tile_not_added
-            QuickSettingsAddOutcome.MANUAL -> R.string.quick_tile_add_failed
-            null -> null
-        }
-        resultLabel?.let {
+        message?.let {
             Text(
                 stringResource(it),
                 style = MaterialTheme.typography.bodySmall,
