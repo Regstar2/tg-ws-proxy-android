@@ -10,5 +10,22 @@
             android:name="com.amurcanov.tgwsproxy.CfProxySmokeConfigReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <!-- Local QS identity experiment. Disabled in ordinary debug; absent from release. -->
+        <service android:name="io.github.regstar2.tgwsproxy.abismoke.auth.ProxyTileV2"
+            android:enabled="${qsMatchedComponentFixture}" android:exported="true"
+            android:label="TgWsProxy QS72 MATCH" android:icon="@drawable/ic_quick_settings_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name="com.amurcanov.tgwsproxy.ProxyTileV2Control"
+            android:enabled="${qsMatchedComponentFixture}" android:exported="true"
+            android:label="TgWsProxy QS72 CONTROL" android:icon="@drawable/ic_quick_settings_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
     </application>
 </manifest>

@@ -182,20 +182,35 @@ internal class ProxyTilePublicationRequests(
     }
 }
 
-class ProxyQuickSettingsTileService : TileService() {
+private const val QS_FIXTURE_PACKAGE = "io.github.regstar2.tgwsproxy.abismoke.auth"
+
+internal fun tilePublicationClassNames(packageName: String, matchingFixture: Boolean): List<String> = buildList {
+    add(ProxyQuickSettingsTileService::class.java.name)
+    if (matchingFixture && packageName == QS_FIXTURE_PACKAGE) {
+        add("$QS_FIXTURE_PACKAGE.ProxyTileV2")
+        add("com.amurcanov.tgwsproxy.ProxyTileV2Control")
+    }
+}
+
+open class ProxyQuickSettingsTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var listeningJob: Job? = null
     private var listening = false
     private var lastPublishedAction: ProxyTileClickAction? = null
+    private val tileComponent: ComponentName get() = ComponentName(this, javaClass)
+    private val logComponent: String get() = javaClass.simpleName
+
+    protected open fun tileLabel(): String = getString(R.string.quick_tile_title)
+
     override fun onBind(intent: Intent): IBinder? {
         val binder = super.onBind(intent)
-        Log.i(TAG, "TILE_BIND connected=${binder != null} tile_available=${qsTile != null}")
+        Log.i(TAG, "TILE_BIND connected=${binder != null} tile_available=${qsTile != null} component=$logComponent")
         return binder
     }
 
     override fun onTileAdded() {
         super.onTileAdded()
-        requestStatePublication(this)
+        requestStatePublication(this, tileComponent)
     }
 
     override fun onStartListening() {
@@ -230,8 +245,8 @@ class ProxyQuickSettingsTileService : TileService() {
         val action = if (tileState == Tile.STATE_UNAVAILABLE) ProxyTileClickAction.NONE else
             ProxyTileStateMapper.actionForTap(state, publishedActive, if (tileState == null) null else lastPublishedAction)
         if (action == ProxyTileClickAction.NONE) {
-            Log.i(TAG, "TILE_CLICK_IGNORED running=$running status=${status.name} tile_state=${qsTile?.state} action=${state.clickAction.name}")
-            requestStatePublication(this)
+            Log.i(TAG, "TILE_CLICK_IGNORED running=$running status=${status.name} tile_state=${qsTile?.state} action=${state.clickAction.name} component=$logComponent")
+            requestStatePublication(this, tileComponent)
             refreshTile()
             showFeedback(R.string.quick_tile_transitioning)
             return
@@ -251,7 +266,7 @@ class ProxyQuickSettingsTileService : TileService() {
             return
         }
 
-        Log.i(TAG, "TILE_TAP running=$running status=${status.name} action=${action.name}")
+        Log.i(TAG, "TILE_TAP running=$running status=${status.name} action=${action.name} component=$logComponent")
         try {
             val intent = Intent(this, ProxyService::class.java).apply {
                 setAction(if (action == ProxyTileClickAction.START) ProxyService.ACTION_START else ProxyService.ACTION_STOP)
@@ -269,7 +284,7 @@ class ProxyQuickSettingsTileService : TileService() {
             Log.e(TAG, "TILE_COMMAND_REJECTED error=${error.javaClass.simpleName}")
             showFeedback(R.string.quick_tile_error)
         }
-        requestStatePublication(this)
+        requestStatePublication(this, tileComponent)
         refreshTile()
     }
 
@@ -283,11 +298,11 @@ class ProxyQuickSettingsTileService : TileService() {
         val running = ProxyService.isRunning.value
         val state = currentTileState(status, running)
         val androidState = ProxyTileStateMapper.androidState(state)
-        Log.i(TAG, "TILE_PUBLISH_ATTEMPT state=$androidState status=${status.name} running=$running")
+        Log.i(TAG, "TILE_PUBLISH_ATTEMPT state=$androidState status=${status.name} running=$running component=$logComponent")
         val tile = qsTile
         if (tile == null) {
             // Android obtains this object during onBind, not each getQsTile call.
-            Log.i(TAG, "TILE_PUBLISH_NO_TILE state=$androidState")
+            Log.i(TAG, "TILE_PUBLISH_NO_TILE state=$androidState component=$logComponent")
             return
         }
         val decision = if (state.clickAction == ProxyTileClickAction.START &&
@@ -307,9 +322,10 @@ class ProxyQuickSettingsTileService : TileService() {
             else -> R.string.quick_tile_off
         }
         tile.state = androidState
-        tile.label = getString(R.string.quick_tile_title)
+        val label = tileLabel()
+        tile.label = label
         tile.icon = Icon.createWithResource(this, R.drawable.ic_quick_settings_tile)
-        tile.contentDescription = getString(R.string.quick_tile_title) + ": " + getString(subtitle)
+        tile.contentDescription = label + ": " + getString(subtitle)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = getString(subtitle)
         }
@@ -319,8 +335,8 @@ class ProxyQuickSettingsTileService : TileService() {
         try {
             tile.updateTile()
             lastPublishedAction = state.clickAction
-            publicationRequests?.submitted(androidState)
-            Log.i(TAG, "TILE_PUBLISH_SUBMITTED state=$androidState")
+            publicationRequests[tileComponent]?.submitted(androidState)
+            Log.i(TAG, "TILE_PUBLISH_SUBMITTED state=$androidState component=$logComponent")
         } catch (error: RuntimeException) {
             Log.w(TAG, "TILE_PUBLISH_REJECTED state=$androidState error=${error.javaClass.simpleName}")
         }
@@ -335,7 +351,7 @@ class ProxyQuickSettingsTileService : TileService() {
     companion object {
         internal const val TAG = "ProxyQuickSettingsTile"
         // Accessed only from main-thread TileService/ProxyService lifecycle callbacks.
-        private var publicationRequests: ProxyTilePublicationRequests? = null
+        private val publicationRequests = mutableMapOf<ComponentName, ProxyTilePublicationRequests>()
 
         private fun currentTileState(status: ProxyServiceStatus, running: Boolean): ProxyTileState {
             val direction = ProxyTileCommandGate.shared.pending.value?.direction
@@ -345,20 +361,26 @@ class ProxyQuickSettingsTileService : TileService() {
         }
 
         internal fun requestStatePublication(context: Context) {
+            tilePublicationClassNames(context.packageName, BuildConfig.QS_MATCHED_COMPONENT_FIXTURE).forEach { name ->
+                requestStatePublication(context, ComponentName(context.packageName, name))
+            }
+        }
+
+        private fun requestStatePublication(context: Context, component: ComponentName) {
             val app = context.applicationContext
-            val requests = publicationRequests ?: run {
+            val requests = publicationRequests.getOrPut(component) {
                 val handler = Handler(Looper.getMainLooper())
-                val component = ComponentName(app, ProxyQuickSettingsTileService::class.java)
+                val name = component.className.substringAfterLast('.')
                 ProxyTilePublicationRequests(
                     schedule = { delay, task -> handler.postDelayed({ task() }, delay) },
                     requestListening = { state, attempt ->
-                        Log.i(TAG, "TILE_LISTENING_REQUEST state=$state attempt=$attempt")
+                        Log.i(TAG, "TILE_LISTENING_REQUEST state=$state attempt=$attempt component=$name")
                         runCatching { requestListeningState(app, component) }
                             .onFailure { error ->
-                                Log.w(TAG, "TILE_LISTENING_REJECTED error=${error.javaClass.simpleName}")
+                                Log.w(TAG, "TILE_LISTENING_REJECTED error=${error.javaClass.simpleName} component=$name")
                             }
                     },
-                ).also { publicationRequests = it }
+                )
             }
             val status = ProxyRuntimeState.uiMetrics.value.serviceStatus
             requests.request(ProxyTileStateMapper.androidState(currentTileState(status, ProxyService.isRunning.value)))

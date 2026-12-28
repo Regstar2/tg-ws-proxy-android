@@ -333,6 +333,19 @@ class ProxyQuickSettingsTileTest {
     }
 
     @Test
+    fun experimentTargetsBothFreshComponentsOnlyInTheExactFixturePackage() {
+        val old = "com.amurcanov.tgwsproxy.ProxyQuickSettingsTileService"
+        val matched = "io.github.regstar2.tgwsproxy.abismoke.auth.ProxyTileV2"
+        val control = "com.amurcanov.tgwsproxy.ProxyTileV2Control"
+        assertEquals(listOf(old), tilePublicationClassNames("io.github.regstar2.tgwsproxy", false))
+        assertEquals(listOf(old), tilePublicationClassNames("io.github.regstar2.tgwsproxy", true))
+        assertEquals(listOf(old), tilePublicationClassNames("io.github.regstar2.tgwsproxy.debug", true))
+        assertEquals(listOf(old), tilePublicationClassNames("io.github.regstar2.tgwsproxy.abismoke.auth", false))
+        assertEquals(listOf(old, matched, control),
+            tilePublicationClassNames("io.github.regstar2.tgwsproxy.abismoke.auth", true))
+    }
+
+    @Test
     fun androidHighlightMatchesConfirmedRuntimeNotTheLastCommand() {
         fun paint(status: ProxyServiceStatus, running: Boolean, stopping: Boolean = false) =
             ProxyTileStateMapper.androidState(ProxyTileStateMapper.resolve(status, running, stopping = stopping))

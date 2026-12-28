@@ -68,6 +68,8 @@ android {
     }
 
     defaultConfig {
+        manifestPlaceholders["qsMatchedComponentFixture"] = "false"
+        buildConfigField("boolean", "QS_MATCHED_COMPONENT_FIXTURE", "false")
         buildConfigField("boolean", "SOCKS5_ADB_FIXTURE", "false")
         applicationId = "io.github.regstar2.tgwsproxy"
         minSdk = 26
@@ -103,12 +105,17 @@ android {
 
     buildTypes {
         debug {
+            val qsFixture = isolatedAbiSmoke && !signedWorkerSmoke &&
+                providers.gradleProperty("qsMatchedComponentFixture").orNull == "true"
+            manifestPlaceholders["qsMatchedComponentFixture"] = qsFixture.toString()
+            buildConfigField("boolean", "QS_MATCHED_COMPONENT_FIXTURE", qsFixture.toString())
             buildConfigField("boolean", "SOCKS5_ADB_FIXTURE", (isolatedAbiSmoke && !signedWorkerSmoke && providers.gradleProperty("socks5AdbFixture").orNull == "true").toString())
             buildConfigField("boolean", "PERSISTENT_DIAGNOSTICS_DEFAULT_ENABLED", (!signedWorkerSmoke).toString())
             if (!signedWorkerSmoke) {
                 applicationIdSuffix = if (isolatedAbiSmoke) ".abismoke" else ".debug"
             }
             versionNameSuffix = "-debug"
+            if (qsFixture) applicationIdSuffix = ".abismoke.auth"
             if (signedWorkerSmoke) {
                 signingConfig = signingConfigs.findByName("release")
                     ?: error("Signed Worker smoke requires the existing release signing key")
