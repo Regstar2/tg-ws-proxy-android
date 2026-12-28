@@ -1,17 +1,16 @@
 package com.amurcanov.tgwsproxy
 
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
 import android.widget.Toast
-import androidx.core.content.ContextCompat
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,8 +19,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 internal enum class ProxyTileClickAction {
     START,
@@ -65,27 +68,87 @@ internal object ProxyTileStateMapper {
         publishedActive: Boolean?,
         publishedAction: ProxyTileClickAction?,
     ): ProxyTileClickAction {
-        // INACTIVE can mean start when stopped or cancel a reconnect. Never turn
-        // a late cancel tap into START merely because both paint the same color.
-        return if (publishedAction == state.clickAction && publishedActive == state.active) {
-            state.clickAction
-        } else {
-            ProxyTileClickAction.NONE
-        }
+        // Some SystemUI implementations deliver onClick before this bound instance
+        // has a Tile object. In a stable state the callback is still a real tap.
+        // Reject a concrete stale paint and do not infer reconnect cancellation.
+        if (publishedActive != null && publishedActive != state.active) return ProxyTileClickAction.NONE
+        if (publishedAction != null && publishedAction != state.clickAction) return ProxyTileClickAction.NONE
+        if (state.transitioning && publishedAction != ProxyTileClickAction.STOP) return ProxyTileClickAction.NONE
+        return state.clickAction
     }
 }
 
-internal object ProxyTileCommandGate {
-    private val inFlight = AtomicBoolean(false)
-    fun tryAcquire(): Boolean = inFlight.compareAndSet(false, true)
-    fun release() { inFlight.set(false) }
+// Lifecycle-owned, not tied to an individual TileService binding. Only the request
+// that holds the gate may clear it. The launcher widget shares it; unrelated
+// starts/stops, such as MainActivity or notification actions, never clear it.
+internal class ProxyTileCommandGate {
+    data class Request(val id: String, val direction: ProxyTileClickAction)
+
+    private val _pending = MutableStateFlow<Request?>(null)
+    val pending = _pending.asStateFlow()
+    private var received = false
+    private var deliveryDeadline: Long? = null
+    private var lastTapAt: Long? = null
+
+    @Synchronized fun begin(direction: ProxyTileClickAction, now: Long): Request? {
+        check(direction != ProxyTileClickAction.NONE)
+        if (_pending.value != null || lastTapAt?.let { now - it < 300 } == true) return null
+        lastTapAt = now
+        received = false
+        deliveryDeadline = null
+        return Request(UUID.randomUUID().toString(), direction).also { _pending.value = it }
+    }
+
+    @Synchronized fun markDispatched(request: Request, now: Long): Boolean {
+        if (_pending.value != request || deliveryDeadline != null) return false
+        deliveryDeadline = now + DELIVERY_TIMEOUT_MS
+        return true
+    }
+
+    @Synchronized fun expireUndelivered(request: Request, now: Long) {
+        if (_pending.value == request && !received && deliveryDeadline?.let { now >= it } == true) {
+            _pending.value = null
+        }
+    }
+
+    @Synchronized fun receive(id: String, direction: ProxyTileClickAction, now: Long): Request? {
+        val request = _pending.value
+        if (received || request?.id != id || request.direction != direction || deliveryDeadline == null) return null
+        expireUndelivered(request, now)
+        if (_pending.value == null) return null
+        received = true
+        return request
+    }
+
+    @Synchronized fun complete(request: Request) {
+        if (_pending.value == request) _pending.value = null
+    }
+
+    companion object {
+        const val DELIVERY_TIMEOUT_MS = 10_000L
+        val shared = ProxyTileCommandGate()
+    }
 }
+
+// This watchdog covers only Android delivery, never the accepted native transition.
+internal fun ProxyTileCommandGate.dispatch(request: ProxyTileCommandGate.Request, send: () -> ComponentName?) {
+    val now = SystemClock.uptimeMillis()
+    check(markDispatched(request, now))
+    Handler(Looper.getMainLooper()).postAtTime({
+        expireUndelivered(request, SystemClock.uptimeMillis())
+    }, now + ProxyTileCommandGate.DELIVERY_TIMEOUT_MS)
+    checkNotNull(send()) { "Proxy service could not be started" }
+}
+
+internal fun tileLifecycleChanges(
+    ui: Flow<ProxyUiMetrics>,
+    running: Flow<Boolean>,
+    pending: Flow<ProxyTileCommandGate.Request?>,
+): Flow<Unit> = combine(ui.map { it.serviceStatus }.distinctUntilChanged(), running, pending) { _, _, _ -> Unit }
 
 class ProxyQuickSettingsTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var listeningJob: Job? = null
-    private var preparingStart = false
-    private var stopping = false
     private var lastPublishedAction: ProxyTileClickAction? = null
     private var lastLoggedTileState: String? = null
 
@@ -94,7 +157,7 @@ class ProxyQuickSettingsTileService : TileService() {
         refreshTile()
         listeningJob?.cancel()
         listeningJob = scope.launch {
-            combine(ProxyRuntimeState.uiMetrics, ProxyService.isRunning) { _, _ -> Unit }
+            tileLifecycleChanges(ProxyRuntimeState.uiMetrics, ProxyService.isRunning, ProxyTileCommandGate.shared.pending)
                 .collect { refreshTile() }
         }
     }
@@ -109,122 +172,62 @@ class ProxyQuickSettingsTileService : TileService() {
         super.onClick()
         val status = ProxyRuntimeState.uiMetrics.value.serviceStatus
         val running = ProxyService.isRunning.value
-        val state = ProxyTileStateMapper.resolve(status, running, preparingStart, stopping)
-        val publishedActive = when (qsTile?.state) {
+        val state = currentTileState(status, running)
+        val tileState = qsTile?.state
+        val publishedActive = when (tileState) {
             Tile.STATE_ACTIVE -> true
             Tile.STATE_INACTIVE -> false
             else -> null
         }
-        val action = ProxyTileStateMapper.actionForTap(state, publishedActive, lastPublishedAction)
+        val action = if (tileState == Tile.STATE_UNAVAILABLE) ProxyTileClickAction.NONE else
+            ProxyTileStateMapper.actionForTap(state, publishedActive, if (tileState == null) null else lastPublishedAction)
         if (action == ProxyTileClickAction.NONE) {
             Log.i(TAG, "TILE_CLICK_IGNORED running=$running status=${status.name} tile_state=${qsTile?.state} action=${state.clickAction.name}")
             refreshTile()
             showFeedback(R.string.quick_tile_transitioning)
             return
         }
-        if (!ProxyTileCommandGate.tryAcquire()) {
+        if (action == ProxyTileClickAction.START) {
+            val decision = ProxyTileStartPolicy.startDecision(this)
+            if (decision != ProxyTileStartDecision.READY) {
+                Log.w(TAG, "TILE_START_REJECTED reason=${decision.name}")
+                showFeedback(feedbackFor(decision))
+                return
+            }
+        }
+        val gate = ProxyTileCommandGate.shared
+        val request = gate.begin(action, SystemClock.elapsedRealtime())
+        if (request == null) {
             showFeedback(R.string.quick_tile_transitioning)
             return
         }
 
         Log.i(TAG, "TILE_TAP running=$running status=${status.name} action=${action.name}")
-        if (action == ProxyTileClickAction.STOP) {
-            val latestStatus = ProxyRuntimeState.uiMetrics.value.serviceStatus
-            val latestRunning = ProxyService.isRunning.value
-            if (ProxyTileStateMapper.resolve(latestStatus, latestRunning).clickAction !=
-                ProxyTileClickAction.STOP
-            ) {
-                Log.i(TAG, "TILE_STOP_SUPERSEDED running=$latestRunning status=${latestStatus.name}")
-                ProxyTileCommandGate.release()
-                refreshTile()
-                return
+        try {
+            val intent = Intent(this, ProxyService::class.java).apply {
+                setAction(if (action == ProxyTileClickAction.START) ProxyService.ACTION_START else ProxyService.ACTION_STOP)
+                putExtra(ProxyService.EXTRA_TILE_REQUEST, request.id)
             }
-            stopping = true
-            refreshTile()
-            try {
-                startService(Intent(this, ProxyService::class.java).apply {
-                    setAction(ProxyService.ACTION_STOP)
-                })
-                Log.i(TAG, "TILE_STOP_REQUESTED")
-            } catch (error: RuntimeException) {
-                stopping = false
-                ProxyTileCommandGate.release()
-                Log.e(TAG, "TILE_COMMAND_REJECTED error=${error.javaClass.simpleName}")
-                showFeedback(R.string.quick_tile_error)
+            // Hand the command to Android during the real SystemUI tap; policy
+            // construction and native startup run later on the service command thread.
+            gate.dispatch(request) {
+                if (action == ProxyTileClickAction.START) startForegroundService(intent)
+                else startService(intent)
             }
-            refreshTile()
-            return
+            Log.i(TAG, if (action == ProxyTileClickAction.START) "TILE_START_REQUESTED" else "TILE_STOP_REQUESTED")
+        } catch (error: RuntimeException) {
+            gate.complete(request)
+            Log.e(TAG, "TILE_COMMAND_REJECTED error=${error.javaClass.simpleName}")
+            showFeedback(R.string.quick_tile_error)
         }
-
-        // Show pending state immediately; building the current network/route config
-        // may involve I/O and must not block Android SystemUI's tile click callback.
-        preparingStart = true
         refreshTile()
-        val tappedAt = SystemClock.elapsedRealtime()
-        scope.launch {
-            var requested = false
-            try {
-                val check = withContext(Dispatchers.IO) {
-                    ProxyTileStartPolicy.startCheck(applicationContext)
-                }
-                Log.i(TAG, "TILE_START_PREPARED elapsed_ms=${SystemClock.elapsedRealtime() - tappedAt}")
-                val saved = check.saved
-                if (check.decision != ProxyTileStartDecision.READY ||
-                    saved == null || !saved.isSufficientForStart()
-                ) {
-                    val reason = if (check.decision == ProxyTileStartDecision.READY) {
-                        ProxyTileStartDecision.VALIDATION_FAILED
-                    } else {
-                        check.decision
-                    }
-                    Log.w(TAG, "TILE_START_REJECTED reason=${reason.name}")
-                    showFeedback(feedbackFor(reason))
-                    return@launch
-                }
-
-                val currentStatus = ProxyRuntimeState.uiMetrics.value.serviceStatus
-                val currentRunning = ProxyService.isRunning.value
-                if (ProxyTileStateMapper.resolve(currentStatus, currentRunning).clickAction !=
-                    ProxyTileClickAction.START
-                ) {
-                    Log.i(TAG, "TILE_START_SUPERSEDED running=$currentRunning status=${currentStatus.name}")
-                    return@launch
-                }
-
-                ContextCompat.startForegroundService(
-                    this@ProxyQuickSettingsTileService,
-                    Intent(this@ProxyQuickSettingsTileService, ProxyService::class.java).apply {
-                        setAction(ProxyService.ACTION_START)
-                        putExtra(ProxyService.EXTRA_PORT, saved.port)
-                        putExtra(ProxyService.EXTRA_IPS, saved.runtimeConfig)
-                        putExtra(ProxyService.EXTRA_POOL_SIZE, saved.poolSize)
-                    },
-                )
-                requested = true
-                Log.i(TAG, "TILE_START_REQUESTED")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: RuntimeException) {
-                Log.e(TAG, "TILE_COMMAND_REJECTED error=${error.javaClass.simpleName}")
-                showFeedback(R.string.quick_tile_error)
-            } finally {
-                if (!requested) ProxyTileCommandGate.release()
-                preparingStart = false
-                refreshTile()
-            }
-        }
     }
 
-    private fun feedbackFor(decision: ProxyTileStartDecision): Int = when (decision) {
-        ProxyTileStartDecision.SETUP_REQUIRED,
-        ProxyTileStartDecision.FRONTEND_INVALID -> R.string.quick_tile_setup
-        ProxyTileStartDecision.CONFIRMATION_MISSING -> R.string.quick_tile_confirm_required
-        ProxyTileStartDecision.VALIDATION_FAILED -> R.string.quick_tile_error
-        ProxyTileStartDecision.NETWORK_CHANGED,
-        ProxyTileStartDecision.ROUTE_POLICY_CHANGED,
-        ProxyTileStartDecision.AWG_CHANGED,
-        ProxyTileStartDecision.CONFIG_CHANGED -> R.string.quick_tile_config_changed
-        ProxyTileStartDecision.READY -> R.string.quick_tile_off
+    private fun currentTileState(status: ProxyServiceStatus, running: Boolean): ProxyTileState {
+        val direction = ProxyTileCommandGate.shared.pending.value?.direction
+        return ProxyTileStateMapper.resolve(status, running,
+            preparingStart = direction == ProxyTileClickAction.START,
+            stopping = direction == ProxyTileClickAction.STOP)
     }
 
     private fun showFeedback(messageRes: Int) {
@@ -241,12 +244,7 @@ class ProxyQuickSettingsTileService : TileService() {
         val tile = qsTile ?: return
         val status = ProxyRuntimeState.uiMetrics.value.serviceStatus
         val running = ProxyService.isRunning.value
-        if (stopping && !running &&
-            (status == ProxyServiceStatus.STOPPED || status == ProxyServiceStatus.ERROR)
-        ) {
-            stopping = false
-        }
-        val state = ProxyTileStateMapper.resolve(status, running, preparingStart, stopping)
+        val state = currentTileState(status, running)
         val decision = if (state.clickAction == ProxyTileClickAction.START &&
             status == ProxyServiceStatus.STOPPED
         ) {
@@ -290,17 +288,18 @@ class ProxyQuickSettingsTileService : TileService() {
     }
 
     companion object {
-        private const val TAG = "ProxyQuickSettingsTile"
+        internal const val TAG = "ProxyQuickSettingsTile"
 
-        fun requestRefresh(context: Context) {
-            runCatching {
-                TileService.requestListeningState(
-                    context,
-                    ComponentName(context, ProxyQuickSettingsTileService::class.java),
-                )
-            }.onFailure { error ->
-                Log.w(TAG, "TILE_REFRESH_REQUEST_FAILED exception=${error.javaClass.simpleName}")
-            }
+        internal fun feedbackFor(decision: ProxyTileStartDecision): Int = when (decision) {
+            ProxyTileStartDecision.SETUP_REQUIRED,
+            ProxyTileStartDecision.FRONTEND_INVALID -> R.string.quick_tile_setup
+            ProxyTileStartDecision.CONFIRMATION_MISSING -> R.string.quick_tile_confirm_required
+            ProxyTileStartDecision.VALIDATION_FAILED -> R.string.quick_tile_error
+            ProxyTileStartDecision.NETWORK_CHANGED,
+            ProxyTileStartDecision.ROUTE_POLICY_CHANGED,
+            ProxyTileStartDecision.AWG_CHANGED,
+            ProxyTileStartDecision.CONFIG_CHANGED -> R.string.quick_tile_config_changed
+            ProxyTileStartDecision.READY -> R.string.quick_tile_off
         }
     }
 }

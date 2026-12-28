@@ -5,6 +5,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class ProxyQuickSettingsTileTest {
     private fun socks(runtime: String = "@network_profile_type=wifi,@route_cf_proxy_ws=1") =
@@ -111,7 +118,7 @@ class ProxyQuickSettingsTileTest {
         assertEquals(ProxyTileClickAction.START, ProxyTileStateMapper.actionForTap(stopped, false, stopped.clickAction))
         assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(running, false, running.clickAction))
         assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(stopped, true, stopped.clickAction))
-        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(running, null, running.clickAction))
+        assertEquals(ProxyTileClickAction.STOP, ProxyTileStateMapper.actionForTap(running, null, running.clickAction))
         assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(inconsistent, false, inconsistent.clickAction))
     }
 
@@ -130,7 +137,21 @@ class ProxyQuickSettingsTileTest {
         val stopped = ProxyTileStateMapper.resolve(ProxyServiceStatus.STOPPED, false)
         assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(
             stopped, false, ProxyTileClickAction.STOP))
-        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(stopped, false, null))
+        assertEquals(ProxyTileClickAction.START, ProxyTileStateMapper.actionForTap(stopped, false, null))
+    }
+
+    @Test
+    fun xiaomiDeliversRealTapsWithoutATileObjectOrInstancePublication() {
+        val stopped = ProxyTileStateMapper.resolve(ProxyServiceStatus.STOPPED, false)
+        val running = ProxyTileStateMapper.resolve(ProxyServiceStatus.RUNNING, true)
+        val preparing = ProxyTileStateMapper.resolve(ProxyServiceStatus.STARTING, false)
+        val reconnecting = ProxyTileStateMapper.resolve(ProxyServiceStatus.RECONNECTING, false)
+        assertEquals(ProxyTileClickAction.START, ProxyTileStateMapper.actionForTap(stopped, null, null))
+        assertEquals(ProxyTileClickAction.STOP, ProxyTileStateMapper.actionForTap(running, null, null))
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(preparing, null, null))
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(reconnecting, null, null))
+        // Still reject a known stale/mismatched paint, even if a click arrives after an external stop.
+        assertEquals(ProxyTileClickAction.NONE, ProxyTileStateMapper.actionForTap(stopped, true, null))
     }
 
     @Test
@@ -261,15 +282,82 @@ class ProxyQuickSettingsTileTest {
     }
 
     @Test
-    fun rapidTileClicksAreSerialized() {
-        ProxyTileCommandGate.release()
-        try {
-            assertTrue(ProxyTileCommandGate.tryAcquire())
-            assertFalse(ProxyTileCommandGate.tryAcquire())
-        } finally {
-            ProxyTileCommandGate.release()
+    fun delayedTileDeliveryKeepsGateAcrossRebindAndCannotBeCompletedByAnOlderCommand() {
+        val gate = ProxyTileCommandGate()
+        val start = requireNotNull(gate.begin(ProxyTileClickAction.START, 1000))
+        assertEquals(start, gate.pending.value)
+        assertNull(gate.begin(ProxyTileClickAction.START, 3000))
+        assertTrue(gate.markDispatched(start, 3000))
+        assertNull(gate.receive(start.id, ProxyTileClickAction.STOP, 3500))
+        assertEquals(start, gate.receive(start.id, ProxyTileClickAction.START, 4000))
+        assertNull(gate.receive(start.id, ProxyTileClickAction.START, 4100))
+        assertNull(gate.begin(ProxyTileClickAction.STOP, 6000))
+        gate.complete(start)
+        val stop = requireNotNull(gate.begin(ProxyTileClickAction.STOP, 7000))
+        gate.complete(start)
+        assertEquals(stop, gate.pending.value)
+        gate.complete(stop)
+        assertNull(gate.begin(ProxyTileClickAction.START, 7100)) // fast duplicate after completion
+        assertEquals(ProxyTileClickAction.START, gate.begin(ProxyTileClickAction.START, 7301)?.direction)
+    }
+
+    @Test
+    fun undeliveredDispatchExpiresButSlowReceivedCommandRetainsItsToken() {
+        val gate = ProxyTileCommandGate()
+        val expired = requireNotNull(gate.begin(ProxyTileClickAction.START, 1000))
+        assertTrue(gate.markDispatched(expired, 1000))
+        gate.expireUndelivered(expired, 10999)
+        assertEquals(expired, gate.pending.value)
+        gate.expireUndelivered(expired, 11000)
+        assertNull(gate.pending.value)
+
+        val retry = requireNotNull(gate.begin(ProxyTileClickAction.START, 11200))
+        assertTrue(gate.markDispatched(retry, 11200))
+        assertNull(gate.receive(expired.id, expired.direction, 11300))
+        assertEquals(retry, gate.receive(retry.id, retry.direction, 11301))
+        gate.expireUndelivered(retry, 30000)
+        assertEquals(retry, gate.pending.value)
+        assertNull(gate.begin(ProxyTileClickAction.STOP, 30001))
+        gate.complete(retry)
+        assertNull(gate.pending.value)
+    }
+
+    @Test
+    fun receiveRejectsExpiredCommandEvenBeforeWatchdogRuns() {
+        val gate = ProxyTileCommandGate()
+        val stop = requireNotNull(gate.begin(ProxyTileClickAction.STOP, 1000))
+        assertTrue(gate.markDispatched(stop, 2000))
+        assertNull(gate.receive(stop.id, stop.direction, 12000))
+        assertNull(gate.pending.value)
+    }
+
+    @Test
+    fun listeningTileFollowsExternalStartAndStopWithoutAPendingTileTap() = runBlocking {
+        val ui = MutableStateFlow(ProxyUiMetrics())
+        val running = MutableStateFlow(false)
+        val gate = ProxyTileCommandGate()
+        val states = Channel<ProxyTileState>(Channel.UNLIMITED)
+        val listener = launch(start = CoroutineStart.UNDISPATCHED) {
+            tileLifecycleChanges(ui, running, gate.pending).collect {
+                states.send(ProxyTileStateMapper.resolve(ui.value.serviceStatus, running.value))
+            }
         }
-        assertTrue(ProxyTileCommandGate.tryAcquire())
-        ProxyTileCommandGate.release()
+        suspend fun expect(want: ProxyTileClickAction) = withTimeout(2000) {
+            var state = states.receive()
+            while (state.clickAction != want) { state = states.receive() }
+            assertEquals(want == ProxyTileClickAction.STOP, state.active)
+        }
+        try {
+            expect(ProxyTileClickAction.START)
+            ui.value = ProxyUiMetrics(serviceStatus = ProxyServiceStatus.STARTING)
+            expect(ProxyTileClickAction.NONE)
+            running.value = true
+            ui.value = ProxyUiMetrics(serviceStatus = ProxyServiceStatus.RUNNING)
+            expect(ProxyTileClickAction.STOP)
+            running.value = false
+            ui.value = ProxyUiMetrics(serviceStatus = ProxyServiceStatus.STOPPED)
+            expect(ProxyTileClickAction.START)
+            assertNull(gate.pending.value)
+        } finally { listener.cancel() }
     }
 }

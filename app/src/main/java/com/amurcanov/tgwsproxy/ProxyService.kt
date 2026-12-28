@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,7 @@ class ProxyService : Service() {
         const val EXTRA_PORT = "EXTRA_PORT"
         const val EXTRA_IPS = "EXTRA_IPS"
         const val EXTRA_POOL_SIZE = "EXTRA_POOL_SIZE"
+        internal const val EXTRA_TILE_REQUEST = "EXTRA_TILE_REQUEST"
 
         const val NOTIFICATION_ID = 3
         const val CHANNEL_STATUS_ID = "tgwsproxy_service_status_v3"
@@ -108,6 +110,19 @@ class ProxyService : Service() {
             if (!_isRunning.value && pendingCommands.get() == 0) stopSelfResult(startId)
             return if (restartRequested) START_STICKY else START_NOT_STICKY
         }
+        val tileRequestId = intent?.getStringExtra(EXTRA_TILE_REQUEST)
+        val tileGate = ProxyTileCommandGate.shared
+        val tileRequest = tileRequestId?.let { id ->
+            val direction = when (command) {
+                ProxyServiceCommand.START -> ProxyTileClickAction.START
+                ProxyServiceCommand.STOP -> ProxyTileClickAction.STOP
+                else -> ProxyTileClickAction.NONE
+            }
+            tileGate.receive(id, direction, SystemClock.uptimeMillis())
+        }
+        if (tileRequestId != null && tileRequest == null) {
+            return rejectStaleTileRequest(command, startId)
+        }
         restartRequested = command.restartRequested(restartRequested)
         if (command == ProxyServiceCommand.STOP) {
             networkChangeMonitor.discardPendingRecovery()
@@ -126,12 +141,10 @@ class ProxyService : Service() {
                     details = mapOf("command" to command.name, "error" to error.javaClass.simpleName),
                 )
                 ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
-                ProxyTileCommandGate.release()
-                ProxyQuickSettingsTileService.requestRefresh(this)
+                tileRequest?.let(tileGate::complete)
                 stopSelfResult(startId)
                 return START_NOT_STICKY
             }
-            ProxyQuickSettingsTileService.requestRefresh(this)
         }
         pendingCommands.incrementAndGet()
         commandScope.launch {
@@ -143,6 +156,10 @@ class ProxyService : Service() {
                     }
                     ProxyServiceCommand.START -> {
                         val commandIntent = requireNotNull(intent)
+                        if (tileRequest != null && !commandIntent.hasExtra(EXTRA_PORT)) {
+                            startFromTile()
+                            return@launch
+                        }
                         // Only an explicitly validated UI start can establish first-run tile trust.
                         allowTileConfirmation = commandIntent.hasExtra(EXTRA_PORT)
                         loadLastConfig()
@@ -156,7 +173,6 @@ class ProxyService : Service() {
                         ) {
                             ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
                             stopForegroundServiceNotification()
-                            ProxyQuickSettingsTileService.requestRefresh(this@ProxyService)
                         } else {
                             startProxy(port, ips, poolSize, frontendType)
                         }
@@ -195,22 +211,64 @@ class ProxyService : Service() {
                 _isRunning.value = false
                 ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
                 stopForegroundServiceNotification()
-                ProxyTileCommandGate.release()
-                ProxyQuickSettingsTileService.requestRefresh(this@ProxyService)
                 AppLogger.e(
                     context = this@ProxyService,
                     category = AppLogCategory.APP,
                     message = "PROXY_COMMAND_FAILED",
                     details = mapOf("error" to error.javaClass.simpleName),
                 )
-            } finally {
-                ProxyTileCommandGate.release()
-                if (pendingCommands.decrementAndGet() == 0 && !_isRunning.value) {
-                    stopSelfResult(startId)
-                }
             }
+        }.invokeOnCompletion {
+            // Runs even if onDestroy cancels a queued job before its body starts.
+            tileRequest?.let(tileGate::complete)
+            if (pendingCommands.decrementAndGet() == 0 && !_isRunning.value) stopSelfResult(startId)
         }
         return if (restartRequested) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun rejectStaleTileRequest(command: ProxyServiceCommand, startId: Int): Int {
+        Log.i(ProxyQuickSettingsTileService.TAG, "TILE_COMMAND_STALE")
+        if (command == ProxyServiceCommand.START && !_isRunning.value) {
+            // A late startForegroundService still has Android's foreground obligation.
+            // Acknowledge it without changing route policy, native state or restart policy.
+            runCatching { startForegroundWithNotification() }.onFailure { error ->
+                Log.w(ProxyQuickSettingsTileService.TAG, "TILE_LATE_FOREGROUND_REJECTED error=${error.javaClass.simpleName}")
+            }
+        }
+        val cleanIfIdle: () -> Unit = {
+            if (!_isRunning.value && pendingCommands.get() == 0) {
+                stopForegroundServiceNotification()
+                stopSelfResult(startId)
+            }
+        }
+        if (pendingCommands.get() == 0) cleanIfIdle()
+        else commandScope.launch { cleanIfIdle() }
+        return if (restartRequested) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun startFromTile() {
+        // An external start that was already queued may have won. Do not restart it,
+        // and never turn a stale start request into a stop.
+        if (_isRunning.value) return
+        val startedAt = SystemClock.elapsedRealtime()
+        val check = ProxyTileStartPolicy.startCheck(this)
+        Log.i(ProxyQuickSettingsTileService.TAG, "TILE_START_PREPARED elapsed_ms=${SystemClock.elapsedRealtime() - startedAt}")
+        val config = check.saved
+        if (check.decision != ProxyTileStartDecision.READY || config == null || !config.isSufficientForStart()) {
+            val reason = if (check.decision == ProxyTileStartDecision.READY)
+                ProxyTileStartDecision.VALIDATION_FAILED else check.decision
+            Log.w(ProxyQuickSettingsTileService.TAG, "TILE_START_REJECTED reason=${reason.name}")
+            ProxyRuntimeState.reset()
+            stopForegroundServiceNotification()
+            serviceScope.launch {
+                android.widget.Toast.makeText(applicationContext,
+                    ProxyQuickSettingsTileService.feedbackFor(reason), android.widget.Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        allowTileConfirmation = false
+        logAction("tile_start")
+        startProxy(config.port, config.runtimeConfig, config.poolSize, config.frontendType)
     }
 
     private fun enqueueNetworkRecovery() {
@@ -254,7 +312,6 @@ class ProxyService : Service() {
         if (config == null || !config.isSufficientForStart() || config.runtimeConfig.isBlank()) {
             ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.ERROR) }
             stopForegroundServiceNotification()
-            ProxyQuickSettingsTileService.requestRefresh(this)
             AppLogger.w(
                 context = this,
                 category = AppLogCategory.APP,
@@ -334,7 +391,6 @@ class ProxyService : Service() {
             _isRunning.value = false
         }
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.STARTING) }
-        ProxyQuickSettingsTileService.requestRefresh(this)
         startForegroundWithNotification()
         currentFrontend = frontend
         val result = runCatching {
@@ -358,7 +414,6 @@ class ProxyService : Service() {
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.RUNNING) }
         startMetricsLoop()
         updateNotification(force = true)
-        ProxyQuickSettingsTileService.requestRefresh(this)
     }
 
     private fun startMtProtoProxy(
@@ -414,7 +469,6 @@ class ProxyService : Service() {
         }
         startMetricsLoop()
         updateNotification(force = true)
-        ProxyQuickSettingsTileService.requestRefresh(this)
     }
 
     // Never pass materialized secrets through Intents, saved configs, logs or widgets.
@@ -550,7 +604,6 @@ class ProxyService : Service() {
         } else {
             updateNotification()
         }
-        ProxyQuickSettingsTileService.requestRefresh(this)
     }
 
     private fun reconnectProxy() {
@@ -639,7 +692,6 @@ class ProxyService : Service() {
         saveConfig: Boolean,
     ) {
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.RECONNECTING) }
-        ProxyQuickSettingsTileService.requestRefresh(this)
         updateNotification(force = true)
         stopNativeOnly()
         activeWidgetLink = null
@@ -669,7 +721,6 @@ class ProxyService : Service() {
         ProxyRuntimeState.update { it.copy(serviceStatus = ProxyServiceStatus.RUNNING) }
         startMetricsLoop()
         updateNotification(force = true)
-        ProxyQuickSettingsTileService.requestRefresh(this)
     }
 
     private fun stopNativeOnly() {
@@ -691,7 +742,6 @@ class ProxyService : Service() {
         _isRunning.value = false
         ProxyRuntimeState.reset()
         stopForegroundServiceNotification()
-        ProxyQuickSettingsTileService.requestRefresh(this)
     }
 
     private fun startMetricsLoop() {
@@ -1070,6 +1120,7 @@ class ProxyService : Service() {
     }
 
     override fun onDestroy() {
+        commandScope.cancel()
         startupWakeLock.close()
         networkChangeMonitor.stop()
         networkRecoveryGeneration.incrementAndGet()
@@ -1080,7 +1131,6 @@ class ProxyService : Service() {
         activeWidgetLink = null
         _isRunning.value = false
         ProxyRuntimeState.reset()
-        ProxyQuickSettingsTileService.requestRefresh(this)
         commandDispatcher.close()
         PersistentLogStore.flushAsync()
         super.onDestroy()

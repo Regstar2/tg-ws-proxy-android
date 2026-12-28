@@ -19,6 +19,15 @@ Use an Android 8+ arm64-v8a device or emulator with the debug APK. Record Androi
 
 An invalid or missing configuration never opens MainActivity implicitly. The user can open the app separately to reconfigure.
 
+## Xiaomi callback and external-state regression
+
+The tile uses the [standard non-active listening mode](https://developer.android.com/develop/ui/views/quicksettings-tiles#select-a-listening-mode). On opening the shade it reads the live service state, then observes lifecycle changes while visible. A real tap can still start or stop in a stable state when SystemUI provides no `Tile` object; a known stale color or an in-progress command cannot invert the action. The service rebuilds the network/route configuration after accepting the tile request; losing the visible tile or reopening the shade does not cancel or duplicate that request. A request that Android has not delivered within ten seconds becomes retryable; if it is eventually delivered, it does not change the proxy. This deadline does not apply once the service accepts the request.
+
+1. With a configured test installation, start and stop by tapping its tile. Repeat with the app activity hidden. Confirm the notification and actual local listener, not only color.
+2. Start and stop from MainActivity (or the launcher widget). Open the shade anew each time, and repeat with the shade visible using an independent control. Expect tile ACTIVE only while the service is RUNNING, then INACTIVE after STOP.
+3. Double-tap during a deliberately slow start and close/reopen the shade before completion. Verify a single `TILE_START_REQUESTED`, no automatic STOP, and no ACTIVE tile before native readiness. Repeat for stop.
+4. Trigger an in-use port or invalid settings. The tile must not become ACTIVE. Fix the setting and verify a single new tap can retry. Keep network credentials and runtime snapshots out of diagnostic logs.
+
 ## Diagnosing an inactive tile
 
 After pressing the tile, a short message explains whether initial setup is required, current settings are invalid, or starting failed. A successful in-app start is required **only for initial setup**, including compatible upgrade installations. Later tile starts always rebuild from persisted preferences and the current network; v1/v2 signatures are not used to reject valid changes. On a supported device, capture only the safe tile log tag:
@@ -33,7 +42,7 @@ adb logcat -d -v threadtime -s ProxyQuickSettingsTile:V ProxyTileStartPolicy:V P
 `FRONTEND_INVALID`: the current MTProto/frontend configuration is not valid.
 `VALIDATION_FAILED`: storage or fresh config construction threw an exception. `TILE_VALIDATION_FAILED` includes **exception class only**.
 Changed network, route policy, Worker endpoints or AWG profiles do **not** cause signature-based rejection. A valid updated configuration must be started; invalid/missing settings must never fall back to `last_runtime_ips`.
-The tile should show a transitioning subtitle promptly on tap, without claiming an ACTIVE state until the service reports RUNNING. `TILE_START_PREPARED elapsed_ms=...` reports time spent preparing the fresh config off the UI thread. `FG_NOTIFICATION_SUBMITTED` on the safe `ProxyTileTiming` tag means Android accepted `startForeground()`, **not** that SystemUI has displayed the notification yet.
+The tile should show a transitioning subtitle promptly on tap, without claiming an ACTIVE state until the service reports RUNNING. `TILE_START_PREPARED elapsed_ms=...` reports time spent preparing the fresh config on the proxy service command thread. `FG_NOTIFICATION_SUBMITTED` on the safe `ProxyTileTiming` tag means Android accepted `startForeground()`, **not** that SystemUI has displayed the notification yet.
 
 `TILE_START_REQUESTED` and `TILE_STOP_REQUESTED` indicate dispatch to the existing `ProxyService`, not successful completion. Confirm the foreground notification and real tile state. `TILE_COMMAND_REJECTED` indicates an Android service start failure.
 No proxy tokens, network profile identifiers, secrets, IPs, Worker URLs or hostnames are logged by the tile.
@@ -74,7 +83,7 @@ The tile now derives its color and tap command from the same `serviceStatus + is
 4. Repeat start and stop through MainActivity and the foreground notification (when available). Check the shade after each transition and after recreating MainActivity. The visual state and tap direction must agree with the actual frontend.
 5. During STARTING or delayed updates, tap repeatedly and switch the shade open/closed. No contradictory STOP, duplicate native runtime, or prematurely ACTIVE tile is acceptable. A temporarily unavailable tile is expected. For RECONNECTING on build 76, see the cancellation test below.
 6. Switch Wi-Fi/mobile, recover from background, and recreate the app process without force-stop. Repeat. If possible, test a failed start and verify `ERROR + false` remains non-active and can be retried safely.
-7. Capture the redacted tile-only log and note each observed tile color, click result, `serviceStatus`, and `isRunning`. The log records `TILE_STATE`, `TILE_TAP`, `TILE_CLICK_IGNORED`, `TILE_START_SUPERSEDED`, `TILE_STOP_SUPERSEDED`, `TILE_REFRESH_REQUEST_FAILED`, and requested START/STOP. Requests are not proof that the native frontend reached RUNNING/STOPPED.
+7. Capture the redacted tile-only log and note each observed tile color, click result, `serviceStatus`, and `isRunning`. The log records `TILE_STATE`, `TILE_TAP`, `TILE_CLICK_IGNORED`, and requested START/STOP. Requests are not proof that the native frontend reached RUNNING/STOPPED.
 
 ```powershell
 adb logcat -c
