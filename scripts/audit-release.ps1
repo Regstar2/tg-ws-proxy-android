@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$ExpectedVersion = '1.11.11',
-    [int]$ExpectedVersionCode = 67
+    [string]$ExpectedVersion = '1.11.12',
+    [int]$ExpectedVersionCode = 68
 )
 
 Set-StrictMode -Version Latest
