@@ -8,12 +8,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -66,19 +68,25 @@ class AppSettingsSectionsTest {
 
         val appearance = compose.onNodeWithText(label(R.string.section_appearance))
         val notification = compose.onNodeWithText(label(R.string.section_notifications))
+        val widgets = compose.onNodeWithText(label(R.string.widget_section_title))
         val startup = compose.onNodeWithText(label(R.string.section_autostart))
+        val widgetPin = compose.onNodeWithText(label(R.string.widget_pin))
         val appearanceChoice = compose.onNodeWithText(appearanceChoiceLabel)
         val metrics = compose.onNodeWithText(label(R.string.metrics_show_in_app))
         val boot = compose.onNodeWithText(label(R.string.autostart_on_boot_title))
         val systemNotifications = compose.onNodeWithText(label(R.string.open_android_notification_settings))
         val hint = compose.onNodeWithText(label(R.string.section_notifications_hint))
 
-        listOf(appearance, notification, startup).forEach {
+        compose.onAllNodes(hasClickAction()).assertCountEquals(4)
+        listOf(appearance, notification, widgets, startup).forEach {
             it.assertHeightIsAtLeast(48.dp).assertHasClickAction()
         }
         assertTrue(appearance.getUnclippedBoundsInRoot().bottom <= notification.getUnclippedBoundsInRoot().top)
-        assertTrue(notification.getUnclippedBoundsInRoot().bottom <= startup.getUnclippedBoundsInRoot().top)
-        listOf(appearanceChoice, metrics, boot, hint).forEach { it.assertDoesNotExist() }
+        val notificationToWidgets = widgets.getUnclippedBoundsInRoot().top -
+            notification.getUnclippedBoundsInRoot().bottom
+        assertTrue(notificationToWidgets in 0.dp..50.dp)
+        assertTrue(widgets.getUnclippedBoundsInRoot().bottom <= startup.getUnclippedBoundsInRoot().top)
+        listOf(appearanceChoice, metrics, boot, hint, widgetPin).forEach { it.assertDoesNotExist() }
 
         appearance.performClick()
         appearanceChoice.performScrollTo().performClick().assertIsSelected()
@@ -92,6 +100,11 @@ class AppSettingsSectionsTest {
         appearanceChoice.assertExists()
         notification.performScrollTo().performClick()
         metrics.performScrollTo().assertIsOff()
+
+        widgets.performScrollTo().performClick()
+        widgetPin.performScrollTo().assertHasClickAction()
+        widgets.performScrollTo().performClick()
+        widgetPin.assertDoesNotExist()
 
         startup.performScrollTo().performClick()
         boot.performScrollTo().assertIsOff().performClick().assertIsOn()
