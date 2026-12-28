@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -26,25 +28,32 @@ import com.amurcanov.tgwsproxy.ui.theme.regstarTouchTarget
 private const val DONATION_URL = "https://boosty.to/regstar/donate"
 
 @Composable
-internal fun RegstarDeveloperSupportButton(onOpen: (Intent) -> Unit) {
+internal fun RegstarDeveloperSupportButton(
+    subtle: Boolean = false,
+    onOpen: (Intent) -> Unit,
+) {
     val g = RegstarUiTokens.geometry
-    Button(
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.tertiary,
-            contentColor = MaterialTheme.colorScheme.onTertiary,
-        ),
-        modifier = Modifier.fillMaxWidth().regstarTouchTarget(),
-        shape = g.buttonShape,
-        onClick = {
-            onOpen(
-                Intent(Intent.ACTION_VIEW, Uri.parse(DONATION_URL))
-                    .addCategory(Intent.CATEGORY_BROWSABLE),
-            )
-        },
-    ) {
+    val modifier = Modifier.fillMaxWidth().regstarTouchTarget()
+    val open = { onOpen(Intent(Intent.ACTION_VIEW, Uri.parse(DONATION_URL))
+        .addCategory(Intent.CATEGORY_BROWSABLE)) }
+    val content: @Composable RowScope.() -> Unit = {
         Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(g.iconSize))
         Spacer(Modifier.width(g.sm))
         Text(stringResource(R.string.about_support_developer), modifier = Modifier.weight(1f, fill = false), textAlign = TextAlign.Center)
+    }
+    if (subtle) {
+        TextButton(
+            onClick = open, modifier = modifier, shape = g.buttonShape, content = content,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary),
+        )
+    } else {
+        Button(
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.tertiary,
+                contentColor = MaterialTheme.colorScheme.onTertiary,
+            ),
+            onClick = open, modifier = modifier, shape = g.buttonShape, content = content,
+        )
     }
 }
 

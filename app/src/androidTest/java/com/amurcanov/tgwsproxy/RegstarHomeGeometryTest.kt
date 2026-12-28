@@ -31,6 +31,43 @@ class RegstarHomeGeometryTest {
     @Test fun normalType() = checkTransitions(1f)
     @Test fun largeType() = checkTransitions(2f)
 
+    @Test fun chooserIsInsideApplyAndUpdatesItsLabelWithoutLaunching() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = ctx.getSharedPreferences(PROXY_PREFS_NAME, 0)
+        val old = prefs.getString("home_telegram_client", null)
+        var applied: String? = null
+        try {
+            prefs.edit().remove("home_telegram_client").commit()
+            compose.setContent {
+                RegstarUiTheme(dark = false) {
+                    Column(Modifier.width(320.dp)) {
+                        HomeProxyActions(RegstarUiTokens.palette(false), true, onToggle = {},
+                            onApply = { applied = it },
+                            clientChoices = linkedMapOf("org.test.one" to "Telegram One", "org.test.two" to "Telegram Two"))
+                    }
+                }
+            }
+            val host = compose.onNodeWithTag("home.apply.surface").getUnclippedBoundsInRoot()
+            val chooser = compose.onNodeWithTag("home.apply.choose")
+            val bounds = chooser.getUnclippedBoundsInRoot()
+            assertEquals(host.right, bounds.right)
+            assertEquals(host.top, bounds.top)
+            assertEquals(host.bottom, bounds.bottom)
+            chooser.performClick()
+            compose.onNodeWithTag("home.apply.menu").assertExists()
+            compose.onNodeWithText("Telegram Two").performClick()
+            compose.onNodeWithTag("home.apply.menu").assertDoesNotExist()
+            compose.onNodeWithText(ctx.getString(R.string.home_apply_client_label, "Telegram Two")).assertExists()
+            chooser.performClick()
+            compose.onNodeWithText("Telegram Two").assertIsSelected().performClick()
+            compose.runOnIdle { assertEquals(null, applied) }
+            compose.onNodeWithTag("home.apply.client").performClick()
+            compose.runOnIdle { assertEquals("org.test.two", applied) }
+        } finally {
+            prefs.edit().putString("home_telegram_client", old).commit()
+        }
+    }
+
     private fun checkTransitions(font: Float) {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val samples = listOf(
@@ -73,7 +110,7 @@ class RegstarHomeGeometryTest {
             }
         }
         fun toggle(i: Int) = compose.onNodeWithText(ctx.getString(if (i in 1..4) R.string.stop_proxy else R.string.start_proxy))
-        val apply = compose.onNodeWithText(ctx.getString(R.string.apply_telegram))
+        val apply = compose.onNodeWithTag("home.apply.client")
         val header = compose.onNodeWithTag("test.home.header")
         val metrics = compose.onNodeWithTag("test.home.metrics")
         val initial = listOf(toggle(0), apply, header, metrics).map { it.getUnclippedBoundsInRoot() }

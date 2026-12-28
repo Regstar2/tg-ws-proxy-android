@@ -1,0 +1,4 @@
+<resources>
+    <string name="home_apply_client_label">Применить в %1$s</string>
+    <string name="home_apply_choose_client">Выбрать клиент Telegram</string>
+</resources>

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 enum class ProxyServiceStatus {
     STOPPED,
@@ -31,7 +32,15 @@ object ProxyRuntimeState {
     internal val metricsSubscriberCount: StateFlow<Int> get() = _uiMetrics.subscriptionCount
 
     internal fun update(block: (ProxyUiMetrics) -> ProxyUiMetrics) {
-        _uiMetrics.value = block(_uiMetrics.value)
+        _uiMetrics.update(block)
+    }
+
+    /** Metrics are observations, never a service lifecycle transition. */
+    internal fun recordSample(runtime: ProxyRuntimeMetrics, downBps: Double, upBps: Double) {
+        update { ui ->
+            if (ui.serviceStatus != ProxyServiceStatus.RUNNING) ui
+            else ui.copy(runtime = runtime, downloadBps = downBps, uploadBps = upBps)
+        }
     }
 
     internal fun reset() {
