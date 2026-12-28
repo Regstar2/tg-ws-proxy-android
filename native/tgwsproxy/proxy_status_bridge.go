@@ -22,7 +22,7 @@ var (
 )
 
 func transportForRoute(route routeKind) string {
-	if route == routeTCPFallback {
+	if route == routeTCPFallback || route == routeAWGWarp || parseCustomSocks5Route(string(route)) != "" {
 		return "tcp"
 	}
 	return "websocket"

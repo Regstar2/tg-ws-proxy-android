@@ -47,8 +47,8 @@
     <string name="settings_section_connection_subtitle">Порт, IP, размер WS-пула</string>
     <string name="settings_section_routes_title">Маршруты</string>
     <string name="settings_section_routes_subtitle">Wi-Fi, мобильная сеть, fallback</string>
-    <string name="settings_section_cloudflare_title">Cloudflare</string>
-    <string name="settings_section_cloudflare_subtitle">Proxy-домены и Worker</string>
+    <string name="settings_section_cloudflare_title">Редактор маршрутов</string>
+    <string name="settings_section_cloudflare_subtitle">Proxy-домены, Worker, WARP и свои SOCKS5-прокси</string>
     <string name="cf_summary_title">Сводка</string>
     <string name="cf_worker_status">Worker</string>
     <string name="cf_worker_status_configured">Настроен</string>

@@ -4,7 +4,11 @@ import android.content.SharedPreferences
 
 /** V2 stores a stable visual order and enabled chain; old snapshots remain readable. */
 class NetworkRoutePolicyRepository(private val prefs: SharedPreferences) {
-    fun load(type: NetworkProfileType): NetworkRoutePolicy {
+    private val customProxies = CustomSocks5ProxyRepository(prefs)
+
+    fun load(type: NetworkProfileType): NetworkRoutePolicy = visiblePolicy(loadStored(type))
+
+    private fun loadStored(type: NetworkProfileType): NetworkRoutePolicy {
         val v2 = prefs.getString(keyFor(type, true), null)
         if (!v2.isNullOrBlank()) return parseV2(type, v2)
         return parseV1(type, prefs.getString(keyFor(type, false), null))
@@ -14,8 +18,62 @@ class NetworkRoutePolicyRepository(private val prefs: SharedPreferences) {
         return prefs.contains(keyFor(type, true)) || prefs.contains(keyFor(type, false))
     }
 
-    fun save(policy: NetworkRoutePolicy) {
+    fun visiblePolicy(
+        policy: NetworkRoutePolicy,
+        records: List<CustomSocks5Proxy> = customProxies.load(),
+    ): NetworkRoutePolicy {
         val normalized = NetworkRoutePolicyEditor.normalize(policy)
+        val visible = records.filter { it.visible }.map { it.route }
+        val allowed = NetworkRoutePolicyEditor.routeOrder + visible
+        val order = (normalized.displayOrder.filter { it in allowed } + allowed).distinct()
+        val active = normalized.activeRoutes.filter { it in allowed }
+        // Corrupt/outdated preferences must remain usable; normal user changes
+        // are rejected before they remove the last visible active route.
+        val selected = active.ifEmpty { DefaultNetworkRoutePolicies.forType(policy.networkType).activeRoutes }
+        return NetworkRoutePolicyEditor.normalize(normalized.copy(
+            activeRoutes = selected,
+            enabledRoutes = selected.toSet(),
+            displayOrder = order,
+        ))
+    }
+
+    /** Hide changes eligibility, not the saved order/enablement; deleting removes only that record. */
+    fun replaceCustomProxies(
+        records: List<CustomSocks5Proxy>,
+        workerConfigured: Boolean = true,
+        awgConfigured: Boolean = true,
+    ): CustomSocks5Error? {
+        CustomSocks5Validation.validateList(records)?.let { return it }
+        val allowed = records.filter { it.visible }.map { it.route }.toSet()
+        if (NetworkProfileType.entries.any { type ->
+                val active = load(type).activeRoutes
+                val remaining = active.filter { it.customProxyId == null || it in allowed }
+                remaining.size < active.size && remaining.none {
+                    when (it) {
+                        RouteKind.WORKER_WS -> workerConfigured
+                        RouteKind.AWG_WARP -> awgConfigured
+                        else -> true
+                    }
+                }
+            }) return CustomSocks5Error.LAST_ACTIVE_ROUTE
+        return if (customProxies.save(records)) null else CustomSocks5Error.STORAGE
+    }
+
+    fun save(policy: NetworkRoutePolicy) {
+        val records = customProxies.load()
+        val visible = visiblePolicy(policy, records)
+        val hidden = records.filterNot { it.visible }.map { it.route }.toSet()
+        val stored = loadStored(policy.networkType)
+        val slots = visible.displayOrder.iterator()
+        val combined = stored.displayOrder.mapNotNull { route ->
+            if (route in hidden) route else if (slots.hasNext()) slots.next() else null
+        }.toMutableList()
+        while (slots.hasNext()) combined += slots.next()
+        val enabled = visible.activeRoutes.toSet() + stored.activeRoutes.filter { it in hidden }
+        val normalized = NetworkRoutePolicyEditor.normalize(visible.copy(
+            displayOrder = combined.distinct(),
+            activeRoutes = combined.filter { it in enabled }.distinct(),
+        ))
         val active = normalized.activeRoutes.joinToString("|") { it.prefValue }
         val inactive = normalized.inactiveRoutes.joinToString("|") { it.prefValue }
         val order = normalized.displayOrder.joinToString("|") { it.prefValue }

@@ -106,7 +106,17 @@ object RoutePolicyDiagnosticsFormatter {
 }
 
 object RoutePolicyDisplayNames {
+    fun localRouteLabel(context: Context, route: RouteKind): String {
+        val id = route.customProxyId ?: return routeLabel(context, route)
+        val name = CustomSocks5ProxyRepository(context.getSharedPreferences("ProxyPrefs", Context.MODE_PRIVATE))
+            .load().firstOrNull { it.id == id }?.name
+        return if (name == null) routeLabel(context, route)
+            else context.getString(R.string.custom_socks5_route_named, name)
+    }
+
+    // Public diagnostic formatting deliberately excludes user-entered names and addresses.
     fun routeLabel(context: Context, route: RouteKind): String {
+        route.customProxyId?.let { return context.getString(R.string.route_policy_custom_socks5) + " [" + it.take(8) + "]" }
         return context.getString(
             when (route) {
                 RouteKind.DIRECT_WS -> R.string.route_policy_direct_ws
@@ -114,6 +124,7 @@ object RoutePolicyDisplayNames {
                 RouteKind.CF_PROXY_WS -> R.string.route_policy_cf_proxy_ws
                 RouteKind.AWG_WARP -> R.string.route_policy_awg_warp
                 RouteKind.TCP_FALLBACK -> R.string.route_policy_tcp_fallback
+                else -> R.string.route_policy_custom_socks5
             },
         )
     }
@@ -154,5 +165,5 @@ object RoutePolicyDisplayNames {
 }
 
 private fun Set<RouteKind>.orderedRoutes(): List<RouteKind> {
-    return NetworkRoutePolicyEditor.routeOrder.filter { it in this }
+    return NetworkRoutePolicyEditor.routeOrder.filter { it in this } + filter { it.customProxyId != null }.sortedBy { it.prefValue }
 }

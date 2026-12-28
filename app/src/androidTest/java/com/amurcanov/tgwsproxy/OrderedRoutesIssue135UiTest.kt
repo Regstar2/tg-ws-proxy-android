@@ -132,8 +132,10 @@ class OrderedRoutesIssue135UiTest {
     @Test fun inactiveGripCanMoveBelowActiveRoutesWithoutEnabling() {
         render()
         val stride = measuredRouteStridePx()
+        // boundsInRoot is clipped by the scroll viewport and becomes empty
+        // for the last row on a short screen. Measure actual layout position.
         val before = compose.onNodeWithTag("routes.row.awg_warp")
-            .fetchSemanticsNode().boundsInRoot.top
+            .fetchSemanticsNode().positionInRoot.y
 
         compose.onNodeWithTag("routes.drag.awg_warp").performTouchInput {
             down(center)
@@ -143,8 +145,13 @@ class OrderedRoutesIssue135UiTest {
         compose.waitForIdle()
 
         val after = compose.onNodeWithTag("routes.row.awg_warp")
-            .fetchSemanticsNode().boundsInRoot.top
+            .fetchSemanticsNode().positionInRoot.y
+        val visualOrder = RouteKind.entries.map { route ->
+            route to compose.onNodeWithTag("routes.row.${route.prefValue}").fetchSemanticsNode().positionInRoot.y
+        }.sortedBy { it.second }.map { it.first }
         org.junit.Assert.assertTrue(after > before + 2f * stride)
+        org.junit.Assert.assertEquals(listOf(RouteKind.CF_PROXY_WS, RouteKind.WORKER_WS,
+            RouteKind.DIRECT_WS, RouteKind.TCP_FALLBACK, RouteKind.AWG_WARP), visualOrder)
         compose.onNodeWithTag("routes.toggle.awg_warp").assertIsOff()
         assertCount(3)
         assertChain(RouteKind.CF_PROXY_WS, RouteKind.DIRECT_WS, RouteKind.TCP_FALLBACK)

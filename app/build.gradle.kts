@@ -68,6 +68,7 @@ android {
     }
 
     defaultConfig {
+        buildConfigField("boolean", "SOCKS5_ADB_FIXTURE", "false")
         applicationId = "io.github.regstar2.tgwsproxy"
         minSdk = 26
         targetSdk = 35
@@ -102,6 +103,7 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField("boolean", "SOCKS5_ADB_FIXTURE", (isolatedAbiSmoke && !signedWorkerSmoke && providers.gradleProperty("socks5AdbFixture").orNull == "true").toString())
             buildConfigField("boolean", "PERSISTENT_DIAGNOSTICS_DEFAULT_ENABLED", (!signedWorkerSmoke).toString())
             if (!signedWorkerSmoke) {
                 applicationIdSuffix = if (isolatedAbiSmoke) ".abismoke" else ".debug"

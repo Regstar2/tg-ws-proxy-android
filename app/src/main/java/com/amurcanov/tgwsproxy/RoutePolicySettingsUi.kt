@@ -180,7 +180,7 @@ private fun RoutePolicyCard(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            NetworkRoutePolicyEditor.routeOrder.forEach { route ->
+            normalizedPolicy.displayOrder.forEach { route ->
                 val checked = route in normalizedPolicy.enabledRoutes
                 val canDisable = normalizedPolicy.enabledRoutes.size > 1 || !checked
                 RouteToggleRow(
@@ -310,6 +310,7 @@ private fun RouteKind.labelRes(): Int = when (this) {
     RouteKind.CF_PROXY_WS -> R.string.route_policy_cf_proxy_ws
     RouteKind.AWG_WARP -> R.string.route_policy_awg_warp
     RouteKind.TCP_FALLBACK -> R.string.route_policy_tcp_fallback
+    else -> R.string.route_policy_custom_socks5
 }
 
 private fun RouteKind.hintRes(): Int = when (this) {
@@ -318,6 +319,7 @@ private fun RouteKind.hintRes(): Int = when (this) {
     RouteKind.CF_PROXY_WS -> R.string.route_policy_cf_proxy_ws_hint
     RouteKind.AWG_WARP -> R.string.route_policy_awg_warp_hint
     RouteKind.TCP_FALLBACK -> R.string.route_policy_tcp_fallback_hint
+    else -> R.string.route_policy_custom_socks5_hint
 }
 
 private fun AutoStrategy.displayLabelRes(): Int = when (this) {
@@ -329,5 +331,5 @@ private fun AutoStrategy.displayLabelRes(): Int = when (this) {
 }
 
 private fun NetworkRoutePolicy.enabledRoutesInOrder(): List<RouteKind> {
-    return NetworkRoutePolicyEditor.routeOrder.filter { it in enabledRoutes }
+    return NetworkRoutePolicyEditor.normalize(this).activeRoutes
 }

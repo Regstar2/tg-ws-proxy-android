@@ -70,7 +70,7 @@ private val RouteSwitchWidth = 52.dp
 private val RouteDividerHeight = 1.dp
 
 @Composable
-private fun routeRowHeight(availableWidth: Dp, stacked: Boolean): Dp {
+private fun routeRowHeight(availableWidth: Dp, stacked: Boolean, routes: List<RouteKind>): Dp {
     val density = LocalDensity.current
     val geometry = RegstarUiTokens.geometry
     val title = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
@@ -78,7 +78,8 @@ private fun routeRowHeight(availableWidth: Dp, stacked: Boolean): Dp {
     val textMeasurer = rememberTextMeasurer(cacheSize = 12)
     val inactive = stringResource(R.string.routes_inactive_text)
     val configuration = stringResource(R.string.routes_configuration_required)
-    val names = RouteKind.entries.map { stringResource(it.priorityLabel()) }
+    val context = LocalContext.current
+    val names = routes.map { RoutePolicyDisplayNames.localRouteLabel(context, it) }
     return with(density) {
         val left = RouteRowPad.roundToPx() * 2 + RouteRowGap.roundToPx() * 2 +
             geometry.minTouch.roundToPx() + RouteRankWidth.roundToPx()
@@ -126,7 +127,7 @@ internal fun OrderedRoutesSettings(
     var dragDistancePx by remember(selectedNetwork) { mutableFloatStateOf(0f) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.3f
-        val rowHeight = routeRowHeight(maxWidth, stacked)
+        val rowHeight = routeRowHeight(maxWidth, stacked, policy.displayOrder)
         val rowStridePx = with(LocalDensity.current) {
             (rowHeight.roundToPx() + RouteDividerHeight.roundToPx()).toFloat()
         }
@@ -159,7 +160,7 @@ internal fun OrderedRoutesSettings(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    stringResource(R.string.routes_enabled_counter, policy.activeRoutes.size, RouteKind.entries.size),
+                    stringResource(R.string.routes_enabled_counter, policy.activeRoutes.size, policy.displayOrder.size),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.testTag("routes.count"),
@@ -283,7 +284,7 @@ internal fun OrderedRoutesSettings(
                     )
                     val context = LocalContext.current
                     Text(
-                        policy.activeRoutes.joinToString("  →  ") { context.getString(it.priorityLabel()) },
+                        policy.activeRoutes.joinToString("  →  ") { RoutePolicyDisplayNames.localRouteLabel(context, it) },
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.testTag("routes.chain"),
                     )
@@ -364,7 +365,7 @@ private fun RoutePriorityRow(
 ) {
     val context = LocalContext.current
     val enabled = activeIndex >= 0
-    val routeName = stringResource(route.priorityLabel())
+    val routeName = RoutePolicyDisplayNames.localRouteLabel(context, route)
     val dragLabel = stringResource(R.string.routes_drag_label, routeName)
     val upLabel = stringResource(R.string.routes_up_label, routeName)
     val downLabel = stringResource(R.string.routes_down_label, routeName)
@@ -538,4 +539,5 @@ internal fun RouteKind.priorityLabel(): Int = when (this) {
     RouteKind.CF_PROXY_WS -> R.string.route_policy_cf_proxy_ws
     RouteKind.AWG_WARP -> R.string.route_policy_awg_warp
     RouteKind.TCP_FALLBACK -> R.string.route_policy_tcp_fallback
+    else -> R.string.route_policy_custom_socks5
 }

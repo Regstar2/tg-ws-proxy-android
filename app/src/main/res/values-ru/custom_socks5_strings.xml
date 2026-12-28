@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_policy_custom_socks5">Свой SOCKS5</string>
+    <string name="route_policy_custom_socks5_hint">TCP-соединение через настроенный SOCKS5-прокси.</string>
+    <string name="custom_socks5_route_named">SOCKS5 · %1$s</string>
+    <string name="custom_socks5_title">Свой прокси</string>
+    <string name="custom_socks5_summary">%1$d в маршрутах · %2$d сохранено</string>
+    <string name="custom_socks5_intro">Добавьте SOCKS5-прокси. В разделе «Маршруты» включите нужные прокси и настройте их приоритет для Wi-Fi и мобильной сети. При недоступности используется следующий включённый маршрут.</string>
+    <string name="custom_socks5_add">Добавить прокси</string>
+    <string name="custom_socks5_empty">Пока нет своих прокси.</string>
+    <string name="custom_socks5_visible">Показывать в маршрутах</string>
+    <string name="custom_socks5_edit">Изменить</string>
+    <string name="custom_socks5_delete">Удалить</string>
+    <string name="custom_socks5_delete_title">Удалить прокси?</string>
+    <string name="custom_socks5_delete_text">Удалить «%1$s» из сохранённых прокси и выбора маршрутов?</string>
+    <string name="custom_socks5_cancel">Отмена</string>
+    <string name="custom_socks5_name">Название</string>
+    <string name="custom_socks5_host">IP-адрес или имя хоста</string>
+    <string name="custom_socks5_port">Порт</string>
+    <string name="custom_socks5_auth">Использовать логин и пароль</string>
+    <string name="custom_socks5_user">Логин</string>
+    <string name="custom_socks5_password">Пароль</string>
+    <string name="custom_socks5_password_saved">Пароль сохранён. Оставьте поле пустым, чтобы не менять его.</string>
+    <string name="custom_socks5_password_reenter">При смене логина или адреса введите пароль заново.</string>
+    <string name="custom_socks5_auth_unavailable">Сохранённые данные недоступны. Введите логин и пароль заново.</string>
+    <string name="custom_socks5_auth_warning">SOCKS5 передаёт логин и пароль без шифрования. Используйте доверенное соединение.</string>
+    <string name="custom_socks5_error_credentials">Введите логин и пароль: от 1 до 255 байт в UTF-8 для каждого поля.</string>
+    <string name="custom_socks5_error_storage">Не удалось сохранить данные на этом устройстве. Попробуйте ещё раз.</string>
+    <string name="custom_socks5_save">Сохранить</string>
+    <string name="custom_socks5_error_name">Введите название длиной до 60 символов.</string>
+    <string name="custom_socks5_error_host">Введите корректный IP-адрес или хост, без URL, loopback и неопределённого адреса.</string>
+    <string name="custom_socks5_error_port">Порт должен быть от 1 до 65535.</string>
+    <string name="custom_socks5_error_duplicate">Прокси с таким названием или адресом уже существует.</string>
+    <string name="custom_socks5_error_limit">Можно сохранить до 32 прокси.</string>
+    <string name="custom_socks5_error_last_active">Сначала включите другой маршрут в каждом профиле сети, где этот прокси является единственным.</string>
+</resources>

@@ -427,6 +427,8 @@ private fun ProxyScreen(
                 )
         )
     }
+    val customProxyRepository = remember { CustomSocks5ProxyRepository(prefs) }
+    var customSocks5Proxies by remember { mutableStateOf(customProxyRepository.load()) }
     var wifiRoutePolicy by remember {
         mutableStateOf(routePolicyRepository.load(NetworkProfileType.WIFI))
     }
@@ -1605,6 +1607,8 @@ private fun ProxyScreen(
     val overviewScheme = overviewPalette.colors
     val isCfDomainList = currentPage == ProxyScreenPage.Settings &&
         settingsPage == SettingsPage.CLOUDFLARE && cloudflareSettingsPage == CloudflareSettingsPage.DOMAIN_LIST
+    val isCustomSocks5List = currentPage == ProxyScreenPage.Settings &&
+        settingsPage == SettingsPage.CLOUDFLARE && cloudflareSettingsPage == CloudflareSettingsPage.CUSTOM_SOCKS5
     val showTopActions = overview || (currentPage == ProxyScreenPage.Settings && settingsPage == SettingsPage.HOME)
     val topActions: @Composable RowScope.() -> Unit = {
         IconButton(modifier = Modifier.regstarTouchTarget().clip(RegstarUiTokens.geometry.buttonShape), onClick = { showTipsModal = true }) {
@@ -1756,13 +1760,13 @@ private fun ProxyScreen(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxSize()
-                    // The domain list owns its scroll and needs a finite viewport.
-                    .then(if (isCfDomainList) Modifier else Modifier.verticalScroll(screenScroll))
+                    // Domain list and custom proxy list own their scroll with a finite viewport.
+                    .then(if (isCfDomainList || isCustomSocks5List) Modifier else Modifier.verticalScroll(screenScroll))
                     .padding(
                         start = RegstarUiTokens.geometry.lg,
                         top = RegstarUiTokens.geometry.sectionGap,
                         end = RegstarUiTokens.geometry.lg,
-                        bottom = if (isCfDomainList) RegstarUiTokens.geometry.sm else RegstarUiTokens.geometry.sectionGap,
+                        bottom = if (isCfDomainList || isCustomSocks5List) RegstarUiTokens.geometry.sm else RegstarUiTokens.geometry.sectionGap,
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Top
@@ -2071,6 +2075,34 @@ private fun ProxyScreen(
                         CloudflareSettingsScreen(
                             page = cloudflareSettingsPage,
                             onPageChange = { cloudflareSettingsPage = it },
+                            customProxies = customSocks5Proxies,
+                            onCustomProxiesChange = { records ->
+                                val network = currentNetworkProfile.type
+                                val beforePolicy = routePolicyRepository.load(network)
+                                fun endpoints(list: List<CustomSocks5Proxy>, policy: NetworkRoutePolicy) =
+                                    list.filter { it.visible && it.route in policy.activeRoutes }
+                                        .associate { it.id to Triple(it.host, it.port, it.authRef) }
+                                val beforeEndpoints = endpoints(customSocks5Proxies, beforePolicy)
+                                val problem = routePolicyRepository.replaceCustomProxies(
+                                    records,
+                                    workerConfigured = WorkerRouteResolver.resolveDomain(workerPoolRepository, workerDomainText).isNotBlank(),
+                                    awgConfigured = !AwgWarpConfigStore.configPath(context).isNullOrBlank(),
+                                )
+                                if (problem == null) {
+                                    val obsolete = customSocks5Proxies.mapNotNull { it.authRef }.toSet() - records.mapNotNull { it.authRef }.toSet()
+                                    obsolete.filter(CustomSocks5Validation::validId).forEach(Socks5CredentialVault(context)::remove)
+                                    customSocks5Proxies = customProxyRepository.load()
+                                    wifiRoutePolicy = routePolicyRepository.load(NetworkProfileType.WIFI)
+                                    mobileRoutePolicy = routePolicyRepository.load(NetworkProfileType.MOBILE)
+                                    refreshRoutePolicySnapshot()
+                                    val afterPolicy = routePolicyRepository.load(network)
+                                    if (isRunning && (beforePolicy.activeRoutes != afterPolicy.activeRoutes ||
+                                            beforeEndpoints != endpoints(customSocks5Proxies, afterPolicy))) {
+                                        runNetworkReconfigure(currentNetworkProfile)
+                                    }
+                                }
+                                problem
+                            },
                             isProxyRunning = isRunning,
                             warpProfilesState = warpProfilesState,
                             workerDomainText = workerDomainText,

@@ -338,7 +338,7 @@ class ProxyService : Service() {
         startForegroundWithNotification()
         currentFrontend = frontend
         val result = runCatching {
-            startupWakeLock.duringStartup { frontend.start(config) }
+            startupWakeLock.duringStartup { frontend.start(config.copy(runtimeConfig = nativeTokens(config.runtimeConfig))) }
         }.getOrElse { error ->
             LocalProxyFrontendStartResult(
                 state = LocalProxyFrontendState(frontend.type, LocalProxyFrontendStatus.FAILED),
@@ -374,7 +374,7 @@ class ProxyService : Service() {
         }
 
         val result = runCatching {
-            startupWakeLock.duringStartup { frontend.start(config) }
+            startupWakeLock.duringStartup { frontend.start(config.copy(runtimeConfig = nativeTokens(config.runtimeConfig))) }
         }.getOrElse { error ->
             LocalProxyFrontendStartResult(
                 state = LocalProxyFrontendState(
@@ -415,6 +415,13 @@ class ProxyService : Service() {
         startMetricsLoop()
         updateNotification(force = true)
         ProxyQuickSettingsTileService.requestRefresh(this)
+    }
+
+    // Never pass materialized secrets through Intents, saved configs, logs or widgets.
+    private fun nativeTokens(tokens: String): String {
+        if ("@custom_socks5_routes=" !in tokens) return tokens
+        val records = CustomSocks5ProxyRepository(getSharedPreferences(PREFS, MODE_PRIVATE)).load()
+        return Socks5Auth.forNative(tokens, records, Socks5CredentialVault(this)::read)
     }
 
     private fun buildFrontendConfig(
@@ -580,7 +587,7 @@ class ProxyService : Service() {
         ) {
             // Apply only to future outbound MTProto sessions. The listener and
             // established sockets continue running under the previous snapshots.
-            val applied = runCatching { NativeProxy.updateMtProtoRoutePolicy(ips) }.getOrDefault(-1)
+            val applied = runCatching { NativeProxy.updateMtProtoRoutePolicy(nativeTokens(ips)) }.getOrDefault(-1)
             val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val profileType = NetworkProfileProvider.current(this).type
             ReconfigureStatusStore.save(prefs, ReconfigureStatus(
@@ -640,7 +647,7 @@ class ProxyService : Service() {
         Thread.sleep(400)
         currentFrontend = frontend
         val result = runCatching {
-            startupWakeLock.duringStartup { frontend.start(config) }
+            startupWakeLock.duringStartup { frontend.start(config.copy(runtimeConfig = nativeTokens(config.runtimeConfig))) }
         }.getOrElse { error ->
             LocalProxyFrontendStartResult(
                 state = LocalProxyFrontendState(frontend.type, LocalProxyFrontendStatus.FAILED),
