@@ -4,7 +4,9 @@ import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.service.quicksettings.TileService
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -37,9 +39,10 @@ class QuickSettingsTileMigrationUiTest {
         }
         compose.runOnIdle { assertEquals(0, requests) }
         compose.onNodeWithText(label(R.string.quick_tile_manual_add)).assertDoesNotExist()
-        compose.onNodeWithText(label(R.string.quick_tile_manual_remove)).assertDoesNotExist()
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
         compose.onNodeWithText(label(R.string.quick_tile_add_action)).performClick()
         compose.onNodeWithText(label(R.string.quick_tile_already_added)).assertIsDisplayed()
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
         compose.runOnIdle { assertEquals(1, requests) }
     }
 
@@ -51,23 +54,10 @@ class QuickSettingsTileMigrationUiTest {
                 }
             }
         }
+        compose.onAllNodes(hasClickAction()).assertCountEquals(1)
         compose.onNodeWithText(label(R.string.quick_tile_manual_add)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.quick_tile_add_action)).performClick()
         compose.onNodeWithText(label(R.string.quick_tile_manual_add)).assertIsDisplayed()
-    }
-
-    @Test fun removalOnlyShowsItsEditorStep() {
-        compose.setContent {
-            MaterialTheme {
-                QuickSettingsTileSettingsSection(canRequestAdd = true) { _, _ ->
-                    error("Remove must not dispatch the platform Add action")
-                }
-            }
-        }
-        compose.onNodeWithText(label(R.string.quick_tile_manual_remove)).assertDoesNotExist()
-        compose.onNodeWithText(label(R.string.quick_tile_remove_action)).performClick()
-        compose.onNodeWithText(label(R.string.quick_tile_manual_remove)).assertIsDisplayed()
-        compose.onNodeWithText(label(R.string.quick_tile_added)).assertDoesNotExist()
     }
 
     @Test fun manifestPreservesLegacyAndRegistersTheNewTileWithDistinctLabels() {
