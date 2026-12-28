@@ -401,9 +401,9 @@ Thank you to everyone who helps improve TgWsProxy Android!
 
 AI tools were used for selected parts of the code, tests, and documentation. The resulting changes are checked by tests and the release audit; manual device acceptance remains a required final step.
 
-## Android Quick Settings (v1.11.5)
+## Android Quick Settings
 
-Open Android's Quick Settings editor (Edit / pencil icon), find **TgWsProxy** and drag it into the panel. Tapping the tile starts or stops the **local proxy service**; it does not configure Telegram or provide a system-wide VPN.
+On Android 13 and later, open **Settings → App → Quick Settings tile → Add tile** and confirm the Android prompt. You can also add **TgWsProxy** in the Quick Settings editor, including on Android 8–12. The app does not replace pinned tiles: after verifying the new one, you can remove **TgWsProxy (legacy tile)** yourself. Tapping the tile starts or stops the local proxy service; it does not configure Telegram or provide a system-wide VPN.
 
 As of **v1.11.5**, every tile start rebuilds the runtime from **current saved settings and the active network**. Changing Wi-Fi ↔ mobile data or the route no longer requires another in-app start when the new settings are valid. Initial setup still requires one successful in-app proxy start; invalid current settings are rejected without falling back to an old runtime. The tile shows “Connecting” during preparation and only becomes ACTIVE once the frontend is truly RUNNING. Duplicate taps while starting/reconnecting are ignored. Tile layout and update timing depend on Android/OEM SystemUI.
 

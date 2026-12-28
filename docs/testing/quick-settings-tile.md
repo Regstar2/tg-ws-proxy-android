@@ -19,6 +19,12 @@ Use an Android 8+ arm64-v8a device or emulator with the debug APK. Record Androi
 
 An invalid or missing configuration never opens MainActivity implicitly. The user can open the app separately to reconfigure.
 
+## Upgrading the tile on Xiaomi
+
+The new tile is **TgWsProxy**. An existing pinned **TgWsProxy (legacy tile)** is not moved, removed or reset by the app. Add the new one through Settings → App → Quick Settings tile → Add tile on Android 13 or later, or through Android's tile editor. Declining the system request must leave the panel unchanged. If both tiles are pinned, distinguish them by their labels, not their identical icons. Keep the legacy tile until the new one has been verified; removing it afterwards is optional and manual.
+
+For upgrade acceptance, start with the legacy tile already pinned and the proxy configured, update in place with matching package and signer, verify the existing pin and settings, then add the new component. In the logs compare `component=ProxyQuickSettingsTileV2Service` with `component=ProxyQuickSettingsTileService`: the legacy component's missing Tile must not suppress the new component's updates. Verify the new tile visually after starting from both the app and the shade, reopening the shade, and stopping. A log submission alone is not evidence that Xiaomi painted the tile.
+
 ## Xiaomi callback and external-state regression
 
 The tile uses Android's [active listening mode](https://developer.android.com/develop/ui/views/quicksettings-tiles#select-a-listening-mode). The app requests a SystemUI update when the live service state changes, even with the shade closed, and reads live state whenever SystemUI starts listening. A bounded retry covers an unavailable Tile object without changing the proxy. The tile is highlighted only when the runtime reports RUNNING and the service confirms it is running, including the brief interval before an in-progress stop has actually completed. A real tap can still start or stop in a stable state when SystemUI provides no `Tile` object; a known stale color or an in-progress command cannot invert the action. The service rebuilds the network/route configuration after accepting the tile request; losing the visible tile or reopening the shade does not cancel or duplicate that request. A request that Android has not delivered within ten seconds becomes retryable; if it is eventually delivered, it does not change the proxy. This deadline does not apply once the service accepts the request.
