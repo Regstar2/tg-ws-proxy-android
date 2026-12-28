@@ -51,7 +51,7 @@ Telegram app
 In v1.11.10, the CF Proxy preference `cfproxy_no_tls` defaults to true **only if no value is saved**. Compose UI, `ProxyRuntimeConfigFactory` (including Quick Settings) and `ConnectionRuntimeConfig` use the same default. Explicitly saved false remains WSS/443 with certificate verification; true uses WebSocket port 80 without TLS or upstream authentication. Changing this setting does not modify the route order. See [WS/80 acceptance](../testing/issue-158-cf-ws80-device-smoke.md).
 
 - `ConnectionRuntimeConfig.buildRuntimeTokens()` emits `@key=value` tokens: connection mode, CF flags, worker domain, `@route_*`, `@preferred_route`, adaptive stats, network profile.
-- Go `parseRuntimeConfig()` applies tokens and enforces `NetworkRoutePolicy` when `@route_*` are present. `@custom_socks5_routes` carries only visible, active endpoint IDs, host and port; it is not logged. SOCKS5 failures report a bounded stage/error code and opaque route ID, never the endpoint address. Each selected endpoint has a bounded no-auth CONNECT handshake and initial relay write; a failed candidate advances only through its ordered policy.
+- Go `parseRuntimeConfig()` applies tokens and enforces `NetworkRoutePolicy` when `@route_*` are present. `@custom_socks5_routes` carries visible, active endpoint IDs, host and port, plus an opaque credential revision when configured. Only the transient native call substitutes an RFC 1929 frame for that revision; neither form is logged. Encrypted credential files in the no-backup directory use an Android Keystore AES-GCM key and are bound to their endpoint. SOCKS5 failures report a bounded stage/error code and opaque route ID, never the endpoint address. Each selected endpoint has a bounded no-auth or username/password CONNECT handshake and initial relay write; a failed candidate advances only through its ordered policy.
 
 ### Go runtime
 
@@ -83,7 +83,7 @@ In v1.11.10, the CF Proxy preference `cfproxy_no_tls` defaults to true **only if
 | `cf_worker_ws` | WebSocket via user’s Cloudflare Worker |
 | `cf_proxy_ws` | WebSocket via Cloudflare proxy host `kws{dc}.<domain>/apiws` |
 | `tcp_fallback` | TCP to DC IP:443 |
-| `socks5_<uuid>` | Telegram TCP through the selected user-configured SOCKS5 endpoint, no authentication |
+| `socks5_<uuid>` | Telegram TCP through the selected user-configured SOCKS5 endpoint, optional username/password authentication |
 
 ### Current v1.11.7 MTProto route policy
 

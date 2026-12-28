@@ -3519,6 +3519,7 @@ func StartProxy(cHost *C.char, port C.int, cDcIps *C.char, verbose C.int) C.int 
 }
 
 func startSocks5Proxy(host string, port int, runtimeConfig string, verbose bool) int {
+	if socks5AdbFixtureBuild && port == 41080 { return -2 } // reserved for adb reverse only
 	return socks5Runtime.start(func() (socks5Serve, int) {
 		initLogging(verbose)
 		dcOptMap, settings, err := parseRuntimeConfig(runtimeConfig)
@@ -3558,6 +3559,7 @@ func resetStoppedSocks5State() {
 
 //export StartMtProtoProxy
 func StartMtProtoProxy(cHost *C.char, port C.int, cSecret *C.char, cRuntimeConfig *C.char, verbose C.int) C.int {
+	if socks5AdbFixtureBuild && int(port) == 41080 { return -4 } // never our own listener
 	isVerbose := int(verbose) != 0
 	initLogging(isVerbose)
 

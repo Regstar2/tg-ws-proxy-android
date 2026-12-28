@@ -102,6 +102,36 @@ class CustomSocks5UiTest {
         compose.onNodeWithTag("customSocks5.row.${second.id}").performScrollTo().assertExists()
     }
 
+    @Test fun authenticatedEditorStoresOpaqueReferenceAndMasksPassword() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val vault = Socks5CredentialVault(ctx)
+        var saved: CustomSocks5Proxy? = null
+        compose.setContent {
+            var records by remember { mutableStateOf(emptyList<CustomSocks5Proxy>()) }
+            MaterialTheme { CustomSocks5Settings(records, { next -> records = next; saved = next.single(); null }) }
+        }
+        try {
+            compose.onNodeWithTag("customSocks5.add").performClick()
+            compose.onNodeWithTag("customSocks5.name").performTextInput("Fixture")
+            compose.onNodeWithTag("customSocks5.host").performTextInput("fixture.example")
+            compose.onNodeWithTag("customSocks5.auth").performScrollTo().performClick()
+            compose.onNodeWithTag("customSocks5.user").performScrollTo().performTextInput("fixture-user")
+            val password = compose.onNodeWithTag("customSocks5.password").performScrollTo()
+            password.performTextInput("fixture-password")
+            assertTrue(password.fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.Password))
+            compose.onNodeWithTag("customSocks5.save").performClick()
+            compose.waitUntil(10000) { saved != null }
+            val record = requireNotNull(saved)
+            assertNotNull(record.authRef)
+            assertArrayEquals(Socks5Auth.packet("fixture-user", "fixture-password"), vault.read(record))
+            assertTrue(runCatching { vault.read(record.copy(host = "other.example")) }.isFailure)
+            compose.onNodeWithText("fixture-user").assertDoesNotExist()
+            compose.onNodeWithTag("customSocks5.edit.${record.id}").performScrollTo().performClick()
+            compose.onNodeWithTag("customSocks5.save").performClick()
+            compose.runOnIdle { assertEquals(record.authRef, saved?.authRef) }
+        } finally { saved?.authRef?.let(vault::remove) }
+    }
+
     @Test fun primaryAddStaysAtBottomAt320dpAndLargeFontInBothThemes() {
         val records = (1..10).map { index ->
             CustomSocks5Proxy("00000000-0000-4000-8000-${index.toString().padStart(12, '0')}",

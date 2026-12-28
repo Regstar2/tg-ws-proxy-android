@@ -2081,7 +2081,7 @@ private fun ProxyScreen(
                                 val beforePolicy = routePolicyRepository.load(network)
                                 fun endpoints(list: List<CustomSocks5Proxy>, policy: NetworkRoutePolicy) =
                                     list.filter { it.visible && it.route in policy.activeRoutes }
-                                        .associate { it.id to (it.host to it.port) }
+                                        .associate { it.id to Triple(it.host, it.port, it.authRef) }
                                 val beforeEndpoints = endpoints(customSocks5Proxies, beforePolicy)
                                 val problem = routePolicyRepository.replaceCustomProxies(
                                     records,
@@ -2089,6 +2089,8 @@ private fun ProxyScreen(
                                     awgConfigured = !AwgWarpConfigStore.configPath(context).isNullOrBlank(),
                                 )
                                 if (problem == null) {
+                                    val obsolete = customSocks5Proxies.mapNotNull { it.authRef }.toSet() - records.mapNotNull { it.authRef }.toSet()
+                                    obsolete.filter(CustomSocks5Validation::validId).forEach(Socks5CredentialVault(context)::remove)
                                     customSocks5Proxies = customProxyRepository.load()
                                     wifiRoutePolicy = routePolicyRepository.load(NetworkProfileType.WIFI)
                                     mobileRoutePolicy = routePolicyRepository.load(NetworkProfileType.MOBILE)

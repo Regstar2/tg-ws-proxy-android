@@ -56,8 +56,7 @@ class NetworkRoutePolicyRepository(private val prefs: SharedPreferences) {
                     }
                 }
             }) return CustomSocks5Error.LAST_ACTIVE_ROUTE
-        customProxies.save(records)
-        return null
+        return if (customProxies.save(records)) null else CustomSocks5Error.STORAGE
     }
 
     fun save(policy: NetworkRoutePolicy) {

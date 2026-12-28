@@ -17,7 +17,13 @@
     <string name="custom_socks5_name">Название</string>
     <string name="custom_socks5_host">IP-адрес или имя хоста</string>
     <string name="custom_socks5_port">Порт</string>
-    <string name="custom_socks5_no_auth">SOCKS5 без авторизации. Логин и пароль не поддерживаются.</string>
+    <string name="custom_socks5_auth">Использовать логин и пароль</string>
+    <string name="custom_socks5_user">Логин</string>
+    <string name="custom_socks5_password">Пароль</string>
+    <string name="custom_socks5_auth_saved">Данные сохранены. Оставьте оба поля пустыми, чтобы сохранить их, или введите новые логин и пароль.</string>
+    <string name="custom_socks5_auth_warning">SOCKS5 передаёт логин и пароль без шифрования. Используйте доверенное соединение.</string>
+    <string name="custom_socks5_error_credentials">Введите логин и пароль: от 1 до 255 байт в UTF-8 для каждого поля.</string>
+    <string name="custom_socks5_error_storage">Не удалось сохранить данные на этом устройстве. Попробуйте ещё раз.</string>
     <string name="custom_socks5_save">Сохранить</string>
     <string name="custom_socks5_error_name">Введите название длиной до 60 символов.</string>
     <string name="custom_socks5_error_host">Введите корректный IP-адрес или хост, без URL, loopback и неопределённого адреса.</string>

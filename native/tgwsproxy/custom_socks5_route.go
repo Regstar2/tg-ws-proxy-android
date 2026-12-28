@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"tg-ws-proxy/mtproxyfrontend"
 )
@@ -19,10 +20,30 @@ const customSocks5AttemptTimeout = 4 * time.Second
 const maxCustomSocks5Routes = 32
 
 type customSocks5Endpoint struct {
-	host string
-	port int
+	host       string
+	port       int
+	authPacket []byte // nil means explicit no-auth; never stringify the payload.
 	// Never populated by the runtime token parser; permits local fixture servers only.
 	allowLoopbackForTest bool
+}
+
+func (e customSocks5Endpoint) String() string   { return "custom_socks5_endpoint" }
+func (e customSocks5Endpoint) GoString() string { return e.String() }
+
+func validSocks5AuthPacket(b []byte) bool {
+	if len(b) < 5 || len(b) > 513 || b[0] != 1 {
+		return false
+	}
+	u := int(b[1])
+	if u == 0 || 2+u >= len(b) {
+		return false
+	}
+	p := int(b[2+u])
+	return p > 0 && len(b) == 3+u+p && utf8.Valid(b[2:2+u]) && utf8.Valid(b[3+u:])
+}
+
+func isAdbSocksFixture(host string, port int) bool {
+	return socks5AdbFixtureBuild && host == "127.0.0.1" && port == 41080
 }
 
 func parseCustomSocks5Route(raw string) routeKind {
@@ -69,8 +90,7 @@ func validSocks5Host(host string) bool {
 	return true
 }
 
-// Only opaque route IDs and endpoints are passed; never include private
-// endpoint values in logs or in errors returned to the native status bridge.
+// Config may contain an RFC 1929 packet; never log raw tokens, endpoints or packets.
 func parseCustomSocks5Endpoints(raw string) (map[routeKind]customSocks5Endpoint, error) {
 	out := make(map[routeKind]customSocks5Endpoint)
 	if raw == "" {
@@ -82,20 +102,31 @@ func parseCustomSocks5Endpoints(raw string) (map[routeKind]customSocks5Endpoint,
 	}
 	for _, entry := range entries {
 		parts := strings.Split(entry, "|")
-		if len(parts) != 3 {
+		if len(parts) != 3 && len(parts) != 5 {
 			return nil, errors.New("invalid_custom_socks5_config")
 		}
 		route := parseCustomSocks5Route(parts[0])
 		decoded, err := base64.RawURLEncoding.DecodeString(parts[1])
 		port, portErr := strconv.Atoi(parts[2])
 		host := string(decoded)
-		if route == "" || err != nil || portErr != nil || port < 1 || port > 65535 || !validSocks5Host(host) {
+		if route == "" || err != nil || portErr != nil || port < 1 || port > 65535 || (!validSocks5Host(host) && !isAdbSocksFixture(host, port)) {
 			return nil, errors.New("invalid_custom_socks5_config")
 		}
 		if _, exists := out[route]; exists {
 			return nil, errors.New("duplicate_custom_socks5_route")
 		}
-		out[route] = customSocks5Endpoint{host: host, port: port}
+		ep := customSocks5Endpoint{host: host, port: port}
+		if len(parts) == 5 {
+			if parts[3] != "auth" || len(parts[4]) > 684 {
+				return nil, errors.New("invalid_custom_socks5_credentials")
+			}
+			packet, err := base64.RawURLEncoding.Strict().DecodeString(parts[4])
+			if err != nil || !validSocks5AuthPacket(packet) {
+				return nil, errors.New("invalid_custom_socks5_credentials")
+			}
+			ep.authPacket = packet
+		}
+		out[route] = ep
 	}
 	return out, nil
 }
@@ -137,7 +168,8 @@ func openCustomSocks5(ctx context.Context, endpoint customSocks5Endpoint, host s
 	// DNS aliases can resolve to the local listener even when the entered
 	// hostname passed validation. Close before sending any SOCKS handshake.
 	if peer, ok := conn.RemoteAddr().(*net.TCPAddr); ok && !endpoint.allowLoopbackForTest &&
-		(peer.IP.IsLoopback() || peer.IP.IsUnspecified()) {
+		(peer.IP.IsLoopback() || peer.IP.IsUnspecified()) &&
+		!(isAdbSocksFixture(endpoint.host, endpoint.port) && peer.IP.String() == "127.0.0.1" && peer.Port == 41080) {
 		_ = conn.Close()
 		return nil, errors.New("socks5_endpoint_loopback")
 	}
@@ -153,15 +185,28 @@ func openCustomSocks5(ctx context.Context, endpoint customSocks5Endpoint, host s
 	if conn.SetDeadline(deadline) != nil {
 		return nil, errors.New("socks5_handshake_failed")
 	}
-	if writeFullConn(conn, []byte{5, 1, 0}) != nil {
+	wanted := byte(0)
+	if endpoint.authPacket != nil {
+		wanted = 2
+	}
+	if writeFullConn(conn, []byte{5, 1, wanted}) != nil {
 		return nil, errors.New("socks5_handshake_failed")
 	}
 	var method [2]byte
 	if _, err := io.ReadFull(conn, method[:]); err != nil || method[0] != 5 {
 		return nil, errors.New("socks5_handshake_failed")
 	}
-	if method[1] != 0 {
+	if method[1] != wanted {
 		return nil, errors.New("socks5_auth_unsupported")
+	}
+	if wanted == 2 {
+		if writeFullConn(conn, endpoint.authPacket) != nil {
+			return nil, errors.New("socks5_auth_failed")
+		}
+		var reply [2]byte
+		if _, err := io.ReadFull(conn, reply[:]); err != nil || reply[0] != 1 || reply[1] != 0 {
+			return nil, errors.New("socks5_auth_failed")
+		}
 	}
 	if writeFullConn(conn, request) != nil {
 		return nil, errors.New("socks5_handshake_failed")

@@ -35,6 +35,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import com.amurcanov.tgwsproxy.ui.theme.RegstarUiTokens
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @Composable
@@ -154,9 +161,17 @@ private fun CustomSocks5EditDialog(
     var host by rememberSaveable(existing?.id) { mutableStateOf(existing?.host.orEmpty()) }
     var port by rememberSaveable(existing?.id) { mutableStateOf(existing?.port?.toString() ?: "1080") }
     var visible by rememberSaveable(existing?.id) { mutableStateOf(existing?.visible ?: true) }
+    var authenticated by rememberSaveable(existing?.id) { mutableStateOf(existing?.authRef != null) }
+    // Never place credentials in the Activity saved-state Bundle.
+    var user by remember(existing?.id) { mutableStateOf("") }
+    var password by remember(existing?.id) { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val vault = remember(context) { Socks5CredentialVault(context) }
+    val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<CustomSocks5Error?>(null) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(if (existing == null) R.string.custom_socks5_add else R.string.custom_socks5_edit)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -172,8 +187,27 @@ private fun CustomSocks5EditDialog(
                     label = { Text(stringResource(R.string.custom_socks5_port)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("customSocks5.port"))
-                Text(stringResource(R.string.custom_socks5_no_auth), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val label = stringResource(R.string.custom_socks5_auth)
+                    Text(label, Modifier.weight(1f))
+                    Switch(checked = authenticated, onCheckedChange = {
+                        authenticated = it; user = ""; password = ""; error = null
+                    }, modifier = Modifier.semantics { contentDescription = label }.testTag("customSocks5.auth"))
+                }
+                if (authenticated) {
+                    if (existing?.authRef != null) Text(stringResource(R.string.custom_socks5_auth_saved),
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(user, { user = it; error = null }, singleLine = true,
+                        label = { Text(stringResource(R.string.custom_socks5_user)) },
+                        keyboardOptions = KeyboardOptions(autoCorrect = false),
+                        modifier = Modifier.fillMaxWidth().testTag("customSocks5.user"))
+                    OutlinedTextField(password, { password = it; error = null }, singleLine = true,
+                        label = { Text(stringResource(R.string.custom_socks5_password)) },
+                        keyboardOptions = KeyboardOptions(autoCorrect = false, keyboardType = KeyboardType.Password),
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().testTag("customSocks5.password"))
+                    Text(stringResource(R.string.custom_socks5_auth_warning), style = MaterialTheme.typography.bodySmall)
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val label = stringResource(R.string.custom_socks5_visible)
                     Text(label, Modifier.weight(1f))
@@ -184,18 +218,38 @@ private fun CustomSocks5EditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = !busy, onClick = {
                 val (record, problem) = CustomSocks5Validation.create(id, name, host, port, visible)
-                error = problem ?: record?.let(onSave)
+                if (record == null) { error = problem; return@TextButton }
+                if (!authenticated) { error = onSave(record); return@TextButton }
+                if (existing?.authRef != null && user.isEmpty() && password.isEmpty() &&
+                    existing.host == record.host && existing.port == record.port) {
+                    error = onSave(record.copy(authRef = existing.authRef)); return@TextButton
+                }
+                val packet = Socks5Auth.packet(user, password)
+                if (packet == null) { error = CustomSocks5Error.CREDENTIALS; return@TextButton }
+                busy = true
+                scope.launch {
+                    var pending: String? = null
+                    try {
+                        withContext(Dispatchers.IO) { pending = vault.put(record, packet) }
+                        error = onSave(record.copy(authRef = requireNotNull(pending)))
+                        if (error == null) pending = null
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { error = CustomSocks5Error.STORAGE }
+                    finally { packet.fill(0); pending?.let(vault::remove); busy = false }
+                }
             }, modifier = Modifier.testTag("customSocks5.save")) {
                 Text(stringResource(R.string.custom_socks5_save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.custom_socks5_cancel)) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.custom_socks5_cancel)) } },
     )
 }
 
 private fun CustomSocks5Error.messageRes(): Int = when (this) {
+    CustomSocks5Error.CREDENTIALS -> R.string.custom_socks5_error_credentials
+    CustomSocks5Error.STORAGE -> R.string.custom_socks5_error_storage
     CustomSocks5Error.NAME -> R.string.custom_socks5_error_name
     CustomSocks5Error.HOST -> R.string.custom_socks5_error_host
     CustomSocks5Error.PORT -> R.string.custom_socks5_error_port

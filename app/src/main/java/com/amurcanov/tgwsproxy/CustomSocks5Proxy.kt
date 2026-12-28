@@ -15,6 +15,7 @@ data class CustomSocks5Proxy(
     val host: String,
     val port: Int,
     val visible: Boolean = true,
+    val authRef: String? = null, // Opaque revision; the credentials are never stored here.
 ) {
     val route: RouteKind get() = requireNotNull(RouteKind.customSocks5(id))
     val endpoint: String get() = if (':' in host) "[$host]:$port" else "$host:$port"
@@ -22,7 +23,7 @@ data class CustomSocks5Proxy(
     override fun toString(): String = "CustomSocks5Proxy(id=$id, visible=$visible)"
 }
 
-enum class CustomSocks5Error { NAME, HOST, PORT, DUPLICATE, LIMIT, LAST_ACTIVE_ROUTE }
+enum class CustomSocks5Error { NAME, HOST, PORT, DUPLICATE, LIMIT, LAST_ACTIVE_ROUTE, CREDENTIALS, STORAGE }
 
 object CustomSocks5Validation {
     const val MAX_PROXIES = 32
@@ -59,6 +60,9 @@ object CustomSocks5Validation {
         return ascii
     }
 
+    private fun endpointHost(raw: String, port: Int): String? =
+        if (BuildConfig.SOCKS5_ADB_FIXTURE && raw == "127.0.0.1" && port == 41080) raw else normalizeHost(raw)
+
     fun create(
         id: String = UUID.randomUUID().toString(),
         name: String,
@@ -67,9 +71,9 @@ object CustomSocks5Validation {
         visible: Boolean,
     ): Pair<CustomSocks5Proxy?, CustomSocks5Error?> {
         val cleanName = normalizeName(name) ?: return null to CustomSocks5Error.NAME
-        val cleanHost = normalizeHost(host) ?: return null to CustomSocks5Error.HOST
         val cleanPort = port.trim().toIntOrNull()?.takeIf { it in 1..65535 }
             ?: return null to CustomSocks5Error.PORT
+        val cleanHost = endpointHost(host, cleanPort) ?: return null to CustomSocks5Error.HOST
         if (!validId(id)) return null to CustomSocks5Error.HOST
         return CustomSocks5Proxy(id, cleanName, cleanHost, cleanPort, visible) to null
     }
@@ -81,7 +85,8 @@ object CustomSocks5Validation {
             list.map { it.name.lowercase(Locale.ROOT) }.distinct().size != list.size) return CustomSocks5Error.DUPLICATE
         for (record in list) {
             if (normalizeName(record.name) != record.name) return CustomSocks5Error.NAME
-            if (!validId(record.id) || normalizeHost(record.host) != record.host) return CustomSocks5Error.HOST
+            if (!validId(record.id) || endpointHost(record.host, record.port) != record.host) return CustomSocks5Error.HOST
+            if (record.authRef != null && !validId(record.authRef)) return CustomSocks5Error.CREDENTIALS
             if (record.port !in 1..65535) return CustomSocks5Error.PORT
         }
         return null
@@ -92,9 +97,8 @@ object CustomSocks5Validation {
 class CustomSocks5ProxyRepository(private val prefs: SharedPreferences) {
     fun load(): List<CustomSocks5Proxy> = decode(prefs.getString(KEY, null).orEmpty())
 
-    internal fun save(records: List<CustomSocks5Proxy>) {
-        prefs.edit().putString(KEY, encode(records)).apply()
-    }
+    internal fun save(records: List<CustomSocks5Proxy>): Boolean =
+        prefs.edit().putString(KEY, encode(records)).commit()
 
     companion object {
         private const val KEY = "custom_socks5_proxies_v1"
@@ -104,23 +108,24 @@ class CustomSocks5ProxyRepository(private val prefs: SharedPreferences) {
             String(Base64.getUrlDecoder().decode(value), Charsets.UTF_8)
 
         internal fun encode(records: List<CustomSocks5Proxy>): String =
-            records.joinToString("\n") { "${it.id}|${b64(it.name)}|${b64(it.host)}|${it.port}|${if (it.visible) 1 else 0}" }
+            records.joinToString("\n") { "${it.id}|${b64(it.name)}|${b64(it.host)}|${it.port}|${if (it.visible) 1 else 0}" + (it.authRef?.let { ref -> "|$ref" } ?: "") }
 
         internal fun decode(raw: String): List<CustomSocks5Proxy> =
             raw.lineSequence().mapNotNull { row ->
                 val fields = row.split('|')
-                if (fields.size != 5 || fields[4] !in setOf("0", "1")) return@mapNotNull null
+                if (fields.size !in 5..6 || fields[4] !in setOf("0", "1")) return@mapNotNull null
                 runCatching {
                     CustomSocks5Validation.create(
                         id = fields[0], name = plain(fields[1]), host = plain(fields[2]),
                         port = fields[3], visible = fields[4] == "1"
-                    ).first
+                    ).first?.copy(authRef = fields.getOrNull(5))
                 }.getOrNull()
             }.distinctBy { it.id }.distinctBy { it.host to it.port }.take(CustomSocks5Validation.MAX_PROXIES).toList()
 
+        internal fun runtimeEntry(record: CustomSocks5Proxy): String =
+            "${record.route.prefValue}|${b64(record.host)}|${record.port}" + (record.authRef?.let { "|$it" } ?: "")
+
         internal fun encodeRuntime(records: List<CustomSocks5Proxy>, active: Collection<RouteKind>): String =
-            records.filter { it.visible && it.route in active }.joinToString("~") {
-                "${it.route.prefValue}|${b64(it.host)}|${it.port}"
-            }
+            records.filter { it.visible && it.route in active }.joinToString("~", transform = ::runtimeEntry)
     }
 }
