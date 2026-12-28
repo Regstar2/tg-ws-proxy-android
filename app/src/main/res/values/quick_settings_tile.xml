@@ -2,11 +2,11 @@
 <resources>
     <string name="quick_tile_section_title">Quick Settings tile</string>
     <string name="quick_tile_legacy_title">TgWsProxy (legacy tile)</string>
-    <string name="quick_tile_migration_hint">Your existing tile stays in place. Once the new tile is working, you can remove %1$s in the editor.</string>
-    <string name="quick_tile_manual_add">To add it manually, open the Quick Settings editor and select TgWsProxy.</string>
-    <string name="quick_tile_add_action">Add tile</string>
-    <string name="quick_tile_added">TgWsProxy was added to Quick Settings.</string>
-    <string name="quick_tile_already_added">TgWsProxy is already in Quick Settings.</string>
-    <string name="quick_tile_not_added">The tile was not added.</string>
-    <string name="quick_tile_add_failed">Android did not add the tile. Try the Quick Settings editor.</string>
+    <string name="quick_tile_add_action">Add</string>
+    <string name="quick_tile_remove_action">Remove</string>
+    <string name="quick_tile_manual_add">Quick Settings → Edit → add TgWsProxy.</string>
+    <string name="quick_tile_manual_remove">Quick Settings → Edit → remove TgWsProxy.</string>
+    <string name="quick_tile_added">Tile added.</string>
+    <string name="quick_tile_already_added">Tile already added.</string>
+    <string name="quick_tile_not_added">Tile not added.</string>
 </resources>
