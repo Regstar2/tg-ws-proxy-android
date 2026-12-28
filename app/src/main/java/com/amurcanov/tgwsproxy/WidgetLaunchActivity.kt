@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -49,9 +48,11 @@ class WidgetLaunchActivity : ComponentActivity() {
                 // Never convert a second tap (or restoration) into the opposite command.
                 if (dispatched) { finish(); return@launch }
                 val action = widgetTapAction(mode, serviceAction())
-                if (action == WidgetTapAction.NONE || !ProxyTileCommandGate.tryAcquire()) {
-                    return@launch fail(R.string.quick_tile_transitioning)
-                }
+                if (action == WidgetTapAction.NONE) return@launch fail(R.string.quick_tile_transitioning)
+                val gate = ProxyTileCommandGate.shared
+                val direction = if (action == WidgetTapAction.STOP) ProxyTileClickAction.STOP else ProxyTileClickAction.START
+                val toggleRequest = gate.begin(direction, SystemClock.elapsedRealtime())
+                    ?: return@launch fail(R.string.quick_tile_transitioning)
                 var sent = false
                 val pkg: String?
                 val retryFromError: Boolean
@@ -59,7 +60,12 @@ class WidgetLaunchActivity : ComponentActivity() {
                     if (action == WidgetTapAction.STOP) {
                         if (widgetTapAction(mode, serviceAction()) != action)
                             return@launch fail(R.string.quick_tile_transitioning)
-                        startService(Intent(this@WidgetLaunchActivity, ProxyService::class.java).setAction(ProxyService.ACTION_STOP))
+                        gate.dispatch(toggleRequest) {
+                            startService(Intent(this@WidgetLaunchActivity, ProxyService::class.java).apply {
+                                setAction(ProxyService.ACTION_STOP)
+                                putExtra(ProxyService.EXTRA_TILE_REQUEST, toggleRequest.id)
+                            })
+                        }
                         sent = true
                         dispatched = true
                         finish()
@@ -79,18 +85,20 @@ class WidgetLaunchActivity : ComponentActivity() {
                     if (widgetTapAction(mode, serviceAction()) != action)
                         return@launch fail(R.string.quick_tile_transitioning)
                     retryFromError = ProxyRuntimeState.uiMetrics.value.serviceStatus == ProxyServiceStatus.ERROR
-                    ContextCompat.startForegroundService(this@WidgetLaunchActivity,
-                        Intent(this@WidgetLaunchActivity, ProxyService::class.java).apply {
+                    gate.dispatch(toggleRequest) {
+                        startForegroundService(Intent(this@WidgetLaunchActivity, ProxyService::class.java).apply {
                             setAction(ProxyService.ACTION_START)
+                            putExtra(ProxyService.EXTRA_TILE_REQUEST, toggleRequest.id)
                             putExtra(ProxyService.EXTRA_PORT, saved.port)
                             putExtra(ProxyService.EXTRA_IPS, saved.runtimeConfig)
                             putExtra(ProxyService.EXTRA_POOL_SIZE, saved.poolSize)
                         })
+                    }
                     sent = true
                     dispatched = true
                 } finally {
                     // Once dispatched the service owns this gate and releases it after command handling.
-                    if (!sent) ProxyTileCommandGate.release()
+                    if (!sent) gate.complete(toggleRequest)
                 }
                 if (pkg == null) { finish(); return@launch }
                 // On an ERROR retry, the old terminal value may still be visible until
