@@ -8,7 +8,7 @@ A local Telegram proxy for Android. Supports MTProto Proxy and SOCKS5.
 
 [![Release](https://img.shields.io/github/v/release/Regstar2/tg-ws-proxy-android?style=for-the-badge)](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/Regstar2/tg-ws-proxy-android/trusted-ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/Regstar2/tg-ws-proxy-android/actions/workflows/trusted-ci.yml)
-[![Platform](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a%20%7C%20armeabi--v7a-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#requirements)
+[![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#requirements)
 [![License](https://img.shields.io/github/license/Regstar2/tg-ws-proxy-android?style=for-the-badge&label=license)](LICENSE)
 
 [Русский](README.md) · **English**
@@ -32,10 +32,10 @@ TgWsProxy does not create a system VPN or automatically route traffic from other
 
 ## Project status
 
-**Latest published release:** [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)  
+**[v1.11.12](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.12) is out**. [Release notes](docs/releases/v1.11.12_EN.md) · [Latest release](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest).
 **Source version:** 1.11.12 (`versionCode 68`). [Version notes](docs/releases/v1.11.12_EN.md).
 
-**Next release:** [v1.11.12](docs/releases/v1.11.12_EN.md) is in preparation; [v1.11.11](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.11) is published. [Release checklist](docs/releases/RELEASE_CHECKLIST.md).
+This version adds a custom outbound SOCKS5 route with optional credentials, [two 1×1 widget modes](docs/testing/telegram-home-widget.md), and an [Android Quick Settings tile](docs/testing/quick-settings-tile.md) that reflects the local proxy state.
 
 **Android application ID:** `io.github.regstar2.tgwsproxy`. The app installs alongside the original `com.amurcanov.tgwsproxy` package; settings and data are not migrated automatically. Both local proxies cannot listen on the same port simultaneously.
 
@@ -55,7 +55,7 @@ TgWsProxy does not create a system VPN or automatically route traffic from other
 ## Features
 
 - local MTProto Proxy with `t.me/proxy` and `tg://proxy` link generation;
-- compatible SOCKS5 frontend on the same configurable port;
+- a local SOCKS5 frontend on the same configurable port and a separate outbound SOCKS5 route;
 - `cf_proxy_ws`, `direct_ws`, `cf_worker_ws`, `awg_warp`, and `tcp_fallback` routes;
 - in-app WARP/AWG profile management: automatic Consumer WARP provisioning, `.conf` import, name/config editing, selection, validation, and deletion;
 - separate custom/built-in bootstrap Workers for Consumer WARP profile creation; they are not added to the Telegram `cf_worker_ws` Worker Pool and the built-in pool can be fully disabled;
@@ -99,7 +99,7 @@ The buttons to start the proxy and apply its settings in Telegram are at the bot
 
 ## Quick start
 
-1. Install a compatible ARMv7, ARM64 or Universal APK from [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases) when the required version is available, or [build a debug APK](#build).
+1. Download the APK for your device from [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest). If you are not sure which architecture to choose, use **Universal**.
 2. Open TgWsProxy.
 3. Keep **MTProto Proxy** as the frontend and port `1443` unless another local service already uses it.
 4. Tap **Start proxy**.
@@ -112,7 +112,7 @@ When Telegram cannot connect, open the built-in diagnostics and test the selecte
 ### For use
 
 - Android 8.0 or newer (`minSdk 26`);
-- an `armeabi-v7a` (ARMv7) or `arm64-v8a` (ARM64) device;
+- an APK matching your device ABI: `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`, or Universal;
 - Telegram installed;
 - a network where at least one allowed route is available.
 
@@ -155,7 +155,7 @@ In-place updates require a matching `applicationId` and compatible signing ident
 
 Without a masking domain, the link uses a `dd<32 hex chars>` secret. With a configured domain, it uses `ee<secret><domain_hex>`.
 
-To copy the configuration for another Telegram client on the **same device**, tap the copy icon next to the proxy address on the home screen. In MTProto mode, it copies an `https://t.me/proxy` link with the current host, port and secret, including the Fake TLS domain when configured. This is the same link produced by **Settings → Connection → Copy link**. Open it in a client that supports proxy links; choose your client in the **Apply in …** button. To start from the home screen, add a [widget for that client](docs/releases/v1.11.12_EN.md).
+To copy the configuration for another Telegram client on the **same device**, tap the copy icon next to the proxy address on the home screen. In MTProto mode, it copies an `https://t.me/proxy` link with the current host, port and secret, including the Fake TLS domain when configured. This is the same link produced by **Settings → Connection → Copy link**. Open it in a client that supports proxy links; choose your client in the **Apply in …** button. To start from the home screen, add a [widget for that client](docs/testing/telegram-home-widget.md).
 
 **Do not publish the copied MTProto link:** it contains the proxy secret. The local address `127.0.0.1` is accessible only from the device running TgWsProxy.
 
@@ -255,7 +255,7 @@ Native TLS now validates the upstream CA chain and hostname (PR #167). In v1.11.
 - Cloudflare Worker URLs, proxy secrets, keystores, and signing variables must not be published in issues, logs, or commits.
 - Release signing uses local environment variables; the keystore is excluded from Git.
 - Feedback does not automatically attach runtime logs, proxy credentials, Telegram data, IP addresses, or secrets.
-- In-app updates download only compatible official ARMv7, ARM64 or Universal release APKs and verify SHA-256, APK signer, package identity and version code before invoking Android's installer. The main upgrade to `1.11.7 (63)` was confirmed on Xiaomi; remaining cases and constraints are recorded in the [#139 acceptance checklist](docs/testing/issue-139-in-app-update-acceptance.md).
+- In-app updates download only official release APKs compatible with the device ABI and verify SHA-256, APK signer, package identity and version code before invoking Android's installer. The main upgrade to `1.11.7 (63)` was confirmed on Xiaomi; remaining cases and constraints are recorded in the [#139 acceptance checklist](docs/testing/issue-139-in-app-update-acceptance.md).
 - A masking domain changes the Fake TLS handshake shape but does not turn the application into a VPN.
 
 Review every diagnostic report manually before publishing it.
@@ -305,7 +305,7 @@ Current toolchain:
 | Kotlin | `1.9.22` |
 | compileSdk / targetSdk | `35` / `35` |
 | minSdk | `26` |
-| ABI | `armeabi-v7a`, `arm64-v8a`; Universal |
+| ABI | `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`; Universal |
 
 Build a debug APK:
 
@@ -337,15 +337,15 @@ For in-place device testing over an official installation, use the **original re
 .\scripts\build-signed-worker-smoke.ps1 -Install
 ```
 
-This is a release-signed **Debug** build (versionCode 67), not a public Release APK. Never uninstall to bypass a signature mismatch.
+This is a release-signed **Debug** build, not a public Release APK. Never uninstall to bypass a signature mismatch.
 
 Build the final signed release only when the local keystore is configured:
 
 ```powershell
-.\scripts\release.ps1 -Version v1.11.10
+.\scripts\release.ps1 -Version v1.11.12
 ```
 
-The script verifies that the tag matches `versionName`, verifies the APK signature, and produces three APKs (ARMv7, ARM64, Universal) with separate SHA-256 files in `dist/`. All variants retain the same `versionCode`.
+The script verifies that the tag matches `versionName`, verifies the APK signature, and produces five APKs (ARMv7, ARM64, x86, x86_64, and Universal) with separate SHA-256 files in `dist/`. All variants retain the same `versionCode`.
 
 See [ABI build and safe testing instructions](docs/development/android-abis.md) and [Issue #162 results](docs/testing/issue-162-armv7-results.md).
 
@@ -401,6 +401,10 @@ Thank you to everyone who helps improve TgWsProxy Android!
 
 AI tools were used for selected parts of the code, tests, and documentation. The resulting changes are checked by tests and the release audit; manual device acceptance remains a required final step.
 
+## Home screen widgets
+
+Open **Settings → App → Widgets**. **Start / stop only** controls the proxy without opening Telegram. **Start and apply / stop** starts the proxy and opens your chosen client; tapping it again stops the proxy. You can pin multiple widgets for the same client and give each its own label. [Widget guide](docs/testing/telegram-home-widget.md).
+
 ## Android Quick Settings
 
 Open the Android Quick Settings panel, tap **Edit**, and add **TgWsProxy**. The app does not change pinned tiles. After verifying the new tile, you can remove **TgWsProxy (legacy tile)** in the same editor. Tapping the tile starts or stops the local proxy service; it does not configure Telegram or provide a system-wide VPN.
@@ -409,7 +413,7 @@ As of **v1.11.5**, every tile start rebuilds the runtime from **current saved se
 
 ## Limitations
 
-- ARMv7 and ARM64 are supported; production APKs do not include x86/x86_64;
+- tile appearance depends on Android System UI; the tile does not indicate whether Telegram is connected;
 - the application is a Telegram proxy, not a system-wide VPN;
 - route availability depends on the network and external infrastructure;
 - Consumer WARP provisioning depends on an external API; a fresh install may require the Worker bootstrap when direct registration is unavailable;
