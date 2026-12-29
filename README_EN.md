@@ -32,7 +32,8 @@ TgWsProxy does not create a system VPN or automatically route traffic from other
 
 ## Project status
 
-**[v1.11.12](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.12) is out** (`versionCode 68`). [Release notes](docs/releases/v1.11.12_EN.md) · [Latest release](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest).
+**[v1.11.12](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.12) is out**. [Release notes](docs/releases/v1.11.12_EN.md) · [Latest release](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest).
+**Source version:** 1.11.12 (`versionCode 68`). [Version notes](docs/releases/v1.11.12_EN.md).
 
 This version adds a custom outbound SOCKS5 route with optional credentials, [two 1×1 widget modes](docs/testing/telegram-home-widget.md), and an [Android Quick Settings tile](docs/testing/quick-settings-tile.md) that reflects the local proxy state.
 

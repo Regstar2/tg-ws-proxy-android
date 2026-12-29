@@ -32,7 +32,8 @@ TgWsProxy не создаёт системный VPN и не перенапра�
 
 ## Статус проекта
 
-**Опубликован релиз [v1.11.12](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.12)** (`versionCode 68`). [Заметки к версии](docs/releases/v1.11.12.md) · [Последний релиз](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest).
+**Опубликован релиз [v1.11.12](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.12)**. [Заметки к версии](docs/releases/v1.11.12.md) · [Последний релиз](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest).
+**Версия исходников:** 1.11.12 (`versionCode 68`). [Заметки к версии](docs/releases/v1.11.12.md).
 
 В этой версии: свой исходящий SOCKS5 с необязательным логином и паролем, [два режима виджетов 1×1](docs/testing/telegram-home-widget.md) и [плитка Android](docs/testing/quick-settings-tile.md), которая показывает состояние локального прокси.
 
