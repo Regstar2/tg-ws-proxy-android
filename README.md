@@ -8,7 +8,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Regstar2/tg-ws-proxy-android?style=for-the-badge)](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/Regstar2/tg-ws-proxy-android/trusted-ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/Regstar2/tg-ws-proxy-android/actions/workflows/trusted-ci.yml)
-[![Platform](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a%20%7C%20armeabi--v7a-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#требования)
+[![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#требования)
 [![License](https://img.shields.io/github/license/Regstar2/tg-ws-proxy-android?style=for-the-badge&label=license)](LICENSE)
 
 **Русский** · [English](README_EN.md)
@@ -32,10 +32,9 @@ TgWsProxy не создаёт системный VPN и не перенапра�
 
 ## Статус проекта
 
-**Последний опубликованный релиз:** [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest)  
-**Версия исходников:** 1.11.12 (`versionCode 68`). [Заметки к версии](docs/releases/v1.11.12.md).
+**Опубликован релиз [v1.11.12](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.12)** (`versionCode 68`). [Заметки к версии](docs/releases/v1.11.12.md) · [Последний релиз](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest).
 
-**Следующий релиз:** готовится [v1.11.12](docs/releases/v1.11.12.md); [v1.11.11](https://github.com/Regstar2/tg-ws-proxy-android/releases/tag/v1.11.11) уже опубликована. [Что ещё проверить](docs/releases/RELEASE_CHECKLIST.md).
+В этой версии: свой исходящий SOCKS5 с необязательным логином и паролем, [два режима виджетов 1×1](docs/testing/telegram-home-widget.md) и [плитка Android](docs/testing/quick-settings-tile.md), которая показывает состояние локального прокси.
 
 **Android application ID:** `io.github.regstar2.tgwsproxy`. Сборка устанавливается отдельно от приложения с `com.amurcanov.tgwsproxy`; настройки и данные не переносятся автоматически. Одновременно запускать оба локальных прокси на одном порту нельзя.
 
@@ -55,7 +54,7 @@ TgWsProxy не создаёт системный VPN и не перенапра�
 ## Возможности
 
 - локальный MTProto Proxy с генерацией ссылок `t.me/proxy` и `tg://proxy`;
-- совместимый SOCKS5 frontend на том же настраиваемом порту;
+- совместимый локальный SOCKS5 на том же настраиваемом порту и отдельный исходящий SOCKS5-маршрут;
 - маршруты `cf_proxy_ws`, `direct_ws`, `cf_worker_ws`, `awg_warp` и `tcp_fallback`;
 - встроенное управление WARP/AWG-профилями: automatic Consumer WARP provisioning, импорт `.conf`, редактирование имени и параметров, выбор, проверка и удаление;
 - отдельные custom/built-in bootstrap Worker для создания Consumer WARP-профилей; они не добавляются в Telegram `cf_worker_ws` Worker Pool и встроенный pool можно полностью отключить;
@@ -99,7 +98,7 @@ TgWsProxy на Android 16 в тёмной теме. Прокси останов�
 
 ## Быстрый старт
 
-1. Установите подходящий ARMv7, ARM64 или Universal APK из [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases), если нужная версия опубликована, либо [соберите debug APK](#сборка).
+1. Скачайте APK для своего устройства из [GitHub Releases](https://github.com/Regstar2/tg-ws-proxy-android/releases/latest). Если не знаете архитектуру, выберите **Universal**.
 2. Откройте TgWsProxy.
 3. Оставьте frontend **MTProto Proxy** и порт `1443`, если он не занят другим локальным сервисом.
 4. Нажмите **Включить прокси**.
@@ -112,7 +111,7 @@ TgWsProxy на Android 16 в тёмной теме. Прокси останов�
 ### Для использования
 
 - Android 8.0 или новее (`minSdk 26`);
-- устройство с ABI `armeabi-v7a` (ARMv7) или `arm64-v8a` (ARM64);
+- APK под ABI устройства: `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64` или Universal;
 - установленный Telegram;
 - сеть, в которой доступен хотя бы один разрешённый маршрут.
 
@@ -255,7 +254,7 @@ Native TLS теперь проверяет CA chain и hostname upstream (PR #16
 - URL Cloudflare Worker, proxy secrets, keystore и переменные подписи нельзя публиковать в issue, логах или коммитах.
 - Release signing использует локальные переменные окружения; keystore исключён из Git.
 - Feedback не прикладывает runtime-логи, proxy credentials, Telegram data, IP-адреса или секреты автоматически.
-- Обновление из приложения загружает официальный совместимый ARMv7, ARM64 или Universal APK, проверяет SHA-256, сертификат подписи, пакет и код версии до запуска системного установщика. Основной путь обновления до `1.11.7 (63)` подтверждён на Xiaomi; оставшиеся сценарии и ограничения перечислены в [чек-листе #139](docs/testing/issue-139-in-app-update-acceptance.md).
+- Обновление из приложения загружает официальный APK, совместимый с ABI устройства, проверяет SHA-256, сертификат подписи, пакет и код версии до запуска системного установщика. Основной путь обновления до `1.11.7 (63)` подтверждён на Xiaomi; оставшиеся сценарии и ограничения перечислены в [чек-листе #139](docs/testing/issue-139-in-app-update-acceptance.md).
 - Masking domain меняет форму Fake TLS handshake, но не превращает приложение в VPN.
 
 Перед публикацией диагностического отчёта проверьте его вручную.
@@ -305,7 +304,7 @@ Runtime использует тег `TgWsProxy` в logcat. Диагностич�
 | Kotlin | `1.9.22` |
 | compileSdk / targetSdk | `35` / `35` |
 | minSdk | `26` |
-| ABI | `armeabi-v7a`, `arm64-v8a`; Universal |
+| ABI | `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`; Universal |
 
 Сборка debug APK:
 
@@ -337,15 +336,15 @@ app\build\outputs\apk\debug\app-universal-debug.apk
 .\scripts\build-signed-worker-smoke.ps1 -Install
 ```
 
-Это подписанный релизным ключом **Debug** APK (versionCode 67), а не публичный Release APK. При ошибке подписи не удаляйте приложение ради обхода проверки.
+Это подписанный релизным ключом **Debug** APK, а не публичный Release APK. При ошибке подписи не удаляйте приложение ради обхода проверки.
 
 Финальная signed release-сборка выполняется только при локально настроенном keystore:
 
 ```powershell
-.\scripts\release.ps1 -Version v1.11.10
+.\scripts\release.ps1 -Version v1.11.12
 ```
 
-Скрипт проверяет соответствие тега `versionName`, подпись APK и формирует три APK (ARMv7, ARM64, Universal) с отдельными SHA-256 в `dist/`. Все варианты сохраняют один `versionCode`.
+Скрипт проверяет соответствие тега `versionName`, подпись APK и формирует пять APK (ARMv7, ARM64, x86, x86_64 и Universal) с отдельными SHA-256 в `dist/`. Все варианты сохраняют один `versionCode`.
 
 Подробные [инструкции по ABI и безопасным тестам](docs/development/android-abis.md), [результаты #162](docs/testing/issue-162-armv7-results.md).
 
@@ -401,6 +400,10 @@ TgWsProxy Android открыт для участия разработчиков 
 
 При разработке отдельных участков кода, тестов и документации использовались AI-инструменты. Итоговые изменения проверяются тестами и release-аудитом; ручная device acceptance остаётся обязательным финальным шагом.
 
+## Виджеты
+
+Откройте **Настройки → Приложение → Виджеты**. Режим **Только включить / выключить** управляет прокси, не открывая Telegram. Режим **Включить и применить / выключить** запускает прокси и открывает выбранный клиент; повторное нажатие останавливает прокси. Можно закрепить несколько виджетов для одного клиента и задать каждому свою подпись. [Инструкция](docs/testing/telegram-home-widget.md).
+
 ## Быстрые настройки Android
 
 Разверните шторку Android, нажмите **Изменить** и добавьте **TgWsProxy**. Приложение не меняет закреплённые плитки. После проверки новой можно убрать **TgWsProxy (старая плитка)** там же. Плитка переключает только локальный сервис прокси, а не настройки Telegram или системный VPN.
@@ -409,7 +412,7 @@ TgWsProxy Android открыт для участия разработчиков 
 
 ## Ограничения
 
-- поддерживаются ARMv7 и ARM64; x86/x86_64 в APK не включаются;
+- работу плитки определяет оболочка Android; она не показывает подключение самого Telegram;
 - приложение является прокси для Telegram, а не системным VPN;
 - доступность маршрутов зависит от сети и внешней инфраструктуры;
 - Consumer WARP provisioning зависит от внешнего API; fresh install может потребовать отдельный bootstrap Worker, если direct registration недоступна. При включённом встроенном bootstrap registration-запрос может пройти через инфраструктуру проекта; эту политику можно отключить в настройках;
